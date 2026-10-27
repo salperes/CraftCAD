@@ -1,4 +1,19 @@
 ---------------------------------------------------------
+Rev. ID    : 16
+Version    : 0.5.3
+Rev. Date  : 27.10.2026
+Rev. Time  : 14:21:05
+Rev. Prompt: önerdiğin şekilde ilerle. ikinci olarak açık iki çizim arasında copy-paste işlemi de çalışsın
+
+Rev. Report: (
+- Repo: Yerel çalışma kopyası GitHub ile eşitlendi (0.5.1 → 0.5.2 fast-forward). Bozuk git index'i HEAD'e sıfırlandı; eski tabanlı src/main.ts ve OneDrive çakışma kopyası (src/main-mss-nb0068.ts) kaldırıldı, portal köprüsü 0.5.2'de zaten mevcut.
+- Client: Çizimler arası kopyala/yapıştır — COPYCLIP/CUTCLIP/COPYBASE nesneleri bağımlı oldukları layer, linetype ve (iç içe dahil) block tanımlarıyla birlikte panoya alır (src/core/clipboard.ts).
+- Client: Pano aynı origin'deki tüm CraftCAD pencere/sekmeleri arasında localStorage ile paylaşılır (src/app/clipshare.ts); bir sekmede Ctrl+C, diğerinde Ctrl+V çalışır. Yeni açılan pencere son kopyalananı görür. Pano depoya sığmazsa yalnız o pencerede yapıştırılabilir (uyarı verilir).
+- Client: PASTECLIP/PASTEORIG/PASTEBLOCK hedef çizimde eksik layer/linetype/block'ları ekler; mevcut layer ve isimli block'lar korunur (AutoCAD gibi), çakışan anonim block (*D, *U) yeniden adlandırılır. Aynı çizime yapıştırmada block'lar yeniden kullanılır. Masaüstünde bir çizimden kopyalayıp başka dosya açarak yapıştırmak da bu sayede doğru çalışır.
+- Client: Yapıştırma önizlemesi içe alınan block'ları gösterir; iptal edilirse içe alınan layer/block'lar geri alınır, UNDO yapıştırılan nesnelerle birlikte bunları da kaldırır.
+- Test: npm test (8 yeni pano testi), tsc ve build temiz; test/clipboard.mjs iki sekme arasında Ctrl+C / Ctrl+V'yi doğrular (layer rengi, iç içe block geometrisi, ekleme noktası, undo).
+)
+---------------------------------------------------------
 Rev. ID    : 15
 Version    : 0.5.2
 Rev. Date  : 20.10.2026

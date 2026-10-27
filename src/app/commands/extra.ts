@@ -1,8 +1,9 @@
 // System variables, drafting settings, plotting, hatch/block editing and selection tools.
 
 import { type Vec, fmtNum, rad, deg, mxTranslate, emptyBox, boxUnion, boxValid } from '../../core/geom.ts';
-import { type Entity, type HatchEnt, type SnapKind, entTransform } from '../../core/entities.ts';
+import { type Entity, type HatchEnt, type SnapKind, BYLAYER, entTransform } from '../../core/entities.ts';
 import { type Editor, stripId } from '../editor.ts';
+import { importClip } from '../../core/clipboard.ts';
 
 const isPt = (x: unknown): x is Vec => typeof x === 'object' && x !== null && 'x' in x;
 
@@ -295,7 +296,7 @@ export async function QSELECT(ed: Editor): Promise<void> {
 export async function PASTEORIG(ed: Editor): Promise<void> {
   const cb = ed.clipboard;
   if (!cb) { ed.print('Clipboard is empty.'); return; }
-  ed.selectIds(cb.ents.map((e) => ed.doc.add(e).id));
+  ed.selectIds(importClip(ed.doc, cb).map((e) => ed.doc.add(e).id));
 }
 
 export async function PASTEBLOCK(ed: Editor): Promise<void> {
@@ -304,10 +305,11 @@ export async function PASTEBLOCK(ed: Editor): Promise<void> {
   let n = 1;
   while (ed.doc.blocks.has(`A$C${n}`)) n++;
   const name = `A$C${n}`;
+  const ents = importClip(ed.doc, cb);
   ed.doc.touchBlocks();
-  ed.doc.blocks.set(name, { name, base: cb.base, entities: cb.ents.map((e) => ({ ...e, id: ed.doc.allocId() }) as Entity) });
-  const p = await ed.point('Specify insertion point:', { preview: (q) => [{ type: 'insert', name, p: q, sx: 1, sy: 1, rot: 0, attribs: [] }] });
-  if (!isPt(p)) return;
+  ed.doc.blocks.set(name, { name, base: cb.base, entities: ents.map((e) => ({ layer: '0', color: BYLAYER, ltype: 'ByLayer', ...e, id: ed.doc.allocId() }) as Entity) });
+  const p = await ed.point('Specify insertion point:', { preview: (q) => [{ type: 'insert', name, p: q, sx: 1, sy: 1, rot: 0, attribs: [] }] }).catch((err: unknown) => { ed.doc.abort(); throw err; });
+  if (!isPt(p)) { ed.doc.abort(); return; }
   ed.doc.add({ type: 'insert', name, p, sx: 1, sy: 1, rot: 0, attribs: [] });
 }
 

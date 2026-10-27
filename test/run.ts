@@ -13,6 +13,7 @@ import { trimCurve, extendCurve, offsetEntity, filletLines, breakCurve } from '.
 import { findBoundary } from '../src/core/region.ts';
 import { interpolateSpline } from '../src/core/spline.ts';
 import { parsePoint, parseNumber, matchKeyword } from '../src/app/editor.ts';
+import { makeClip, importClip } from '../src/core/clipboard.ts';
 
 let failed = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -237,6 +238,42 @@ console.log('\nlayouts round trip');
   const p2 = [...back.paperEntities(back.layouts[1]).values()];
   ok(p2.length === 2 && p2.some((e) => e.type === 'viewport' && e.off), 'layout 2 (block *Paper_Space0): line + off viewport');
   ok(near(back.layouts[1].paper.w, 841) && near(back.layouts[1].paper.h, 594), 'paper size survives');
+}
+
+console.log('\nclipboard between drawings');
+{
+  const src = new Drawing();
+  src.addLayerQuiet('Çerçeve', 3, 'HIDDEN');
+  src.linetypes.set('ZIGZAG', { name: 'ZIGZAG', desc: 'Zig zag', pattern: [5, -2] });
+  src.blocks.set('INNER', { name: 'INNER', base: { x: 0, y: 0 }, entities: [{ id: 900, type: 'circle', c: { x: 0, y: 0 }, r: 1, layer: '0', color: 256, ltype: 'ZIGZAG' }] });
+  src.blocks.set('TITLE', { name: 'TITLE', base: { x: 0, y: 0 }, entities: [{ id: 901, type: 'insert', name: 'INNER', p: { x: 5, y: 5 }, sx: 1, sy: 1, rot: 0, attribs: [], layer: 'Çerçeve', color: 256, ltype: 'ByLayer' }] });
+  src.blocks.set('*D1', { name: '*D1', base: { x: 0, y: 0 }, entities: [{ id: 902, type: 'line', p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 }, layer: '0', color: 256, ltype: 'ByLayer' }] });
+  const ins = src.add({ type: 'insert', name: 'TITLE', p: { x: 100, y: 100 }, sx: 1, sy: 1, rot: 0, attribs: [], layer: '0' });
+  const dim = src.add({ type: 'dimension', dimType: 'linear', p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 }, loc: { x: 5, y: -5 }, rot: 0, block: '*D1', layer: 'Çerçeve' });
+  src.commit();
+  // Through JSON, as when the clipboard comes from another window.
+  const clip = JSON.parse(JSON.stringify(makeClip(src, [ins, dim], { x: 0, y: 0 }))) as ReturnType<typeof makeClip>;
+  ok(clip.blocks.map((b) => b.name).sort().join() === '*D1,INNER,TITLE', `nested blocks collected (${clip.blocks.map((b) => b.name).join()})`);
+  ok(clip.layers.some((l) => l.name === 'Çerçeve') && clip.linetypes.some((t) => t.name === 'ZIGZAG'), 'layers and linetypes collected');
+
+  const dst = new Drawing();
+  dst.blocks.set('*D1', { name: '*D1', base: { x: 0, y: 0 }, entities: [{ id: 5, type: 'circle', c: { x: 0, y: 0 }, r: 3, layer: '0', color: 256, ltype: 'ByLayer' }] });
+  dst.begin('paste');
+  for (const e of importClip(dst, clip)) dst.add(e);
+  dst.commit();
+  const pdim = [...dst.entities.values()].find((e) => e.type === 'dimension');
+  const pblock = pdim?.type === 'dimension' ? pdim.block : undefined;
+  ok(!!pblock && pblock !== '*D1' && dst.blocks.get(pblock)?.entities[0].type === 'line', `clashing anonymous block renamed (${pblock})`);
+  ok(dst.blocks.get('*D1')?.entities[0].type === 'circle', 'target block *D1 untouched');
+  ok(dst.blocks.has('TITLE') && dst.blocks.has('INNER') && dst.layers.get('Çerçeve')?.color === 3 && dst.linetypes.has('ZIGZAG'), 'blocks, layer and linetype imported');
+  ok(G.boxValid(entBox([...dst.entities.values()].find((e) => e.type === 'insert')!, dst)), 'pasted insert has geometry');
+  dst.undo();
+  ok(dst.entities.size === 0 && !dst.layers.has('Çerçeve') && !dst.blocks.has('TITLE'), 'undo removes pasted objects, layer and blocks');
+
+  src.begin('paste');
+  const again = importClip(src, clip);
+  src.commit();
+  ok(src.blocks.size === 3 && again.every((e) => e.type !== 'dimension' || e.block === '*D1'), 'paste into the source drawing reuses its blocks');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

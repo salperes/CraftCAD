@@ -6,6 +6,7 @@ import {
 } from '../../core/geom.ts';
 import { type Entity, type BlockDef, entDescribe, entTransform, polyArea, blockBox } from '../../core/entities.ts';
 import { type Editor, stripId } from '../editor.ts';
+import { importClip } from '../../core/clipboard.ts';
 
 const isPt = (x: unknown): x is Vec => typeof x === 'object' && x !== null && 'x' in x;
 
@@ -166,14 +167,14 @@ function selectionBase(ed: Editor, ids: number[]): Vec {
 export async function COPYCLIP(ed: Editor): Promise<void> {
   const ids = await ed.getSelection();
   if (!ids.length) return;
-  ed.clipboard = { ents: ids.map((id) => stripId(ed.doc.get(id)!)), base: selectionBase(ed, ids) };
+  ed.copyToClipboard(ids, selectionBase(ed, ids));
   ed.print(`${ids.length} object(s) copied to the clipboard.`);
 }
 
 export async function CUTCLIP(ed: Editor): Promise<void> {
   const ids = await ed.getSelection();
   if (!ids.length) return;
-  ed.clipboard = { ents: ids.map((id) => stripId(ed.doc.get(id)!)), base: selectionBase(ed, ids) };
+  ed.copyToClipboard(ids, selectionBase(ed, ids));
   for (const id of ids) ed.doc.remove(id);
 }
 
@@ -182,15 +183,17 @@ export async function COPYBASE(ed: Editor): Promise<void> {
   if (!isPt(base)) return;
   const ids = await ed.getSelection();
   if (!ids.length) return;
-  ed.clipboard = { ents: ids.map((id) => stripId(ed.doc.get(id)!)), base };
+  ed.copyToClipboard(ids, base);
 }
 
 export async function PASTECLIP(ed: Editor): Promise<void> {
   const cb = ed.clipboard;
   if (!cb) { ed.print('Clipboard is empty.'); return; }
-  const mk = (p: Vec) => cb.ents.map((e) => stripId(entTransform({ ...e, id: -1 } as Entity, mxTranslate(p.x - cb.base.x, p.y - cb.base.y))));
-  const p = await ed.point('Specify insertion point:', { preview: (q) => mk(q) });
-  if (!isPt(p)) return;
+  // Layers and blocks from another drawing come first, so the preview shows inserts.
+  const ents = importClip(ed.doc, cb);
+  const mk = (p: Vec) => ents.map((e) => stripId(entTransform({ ...e, id: -1 } as Entity, mxTranslate(p.x - cb.base.x, p.y - cb.base.y))));
+  const p = await ed.point('Specify insertion point:', { preview: (q) => mk(q) }).catch((err: unknown) => { ed.doc.abort(); throw err; });
+  if (!isPt(p)) { ed.doc.abort(); return; }
   const ids = mk(p).map((ne) => ed.doc.add(ne).id);
   ed.selectIds(ids);
 }

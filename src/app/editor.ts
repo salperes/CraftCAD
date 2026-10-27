@@ -13,6 +13,8 @@ import { Drawing, type SpaceState, type Layout } from '../core/document.ts';
 import { Viewport, vpModelView } from '../view/viewport.ts';
 import { Renderer, type OverlayState } from '../view/renderer.ts';
 import { findSnap, DEFAULT_SNAPS, type SnapHit } from './snap.ts';
+import { makeClip, type ClipData } from '../core/clipboard.ts';
+import { shareClip } from './clipshare.ts';
 
 export class CancelError extends Error {
   constructor() { super('*Cancel*'); }
@@ -133,7 +135,7 @@ export class Editor {
   busy: string | null = null;
   lastCommand: string | null = null;
   lastPoint: Vec = { x: 0, y: 0 };
-  clipboard: { ents: NewEntity[]; base: Vec } | null = null;
+  clipboard: ClipData | null = null;
   /** Filled at command start from the pre-selection. */
   private pickfirst: number[] = [];
   private previousSel: number[] = [];
@@ -193,6 +195,12 @@ export class Editor {
 
   redraw(): void { this.needsRender = true; }
   redrawOverlay(): void { this.needsOverlay = true; }
+
+  /** Puts objects on the clipboard; other CraftCAD windows of this origin can paste them too. */
+  copyToClipboard(ids: number[], base: Vec): void {
+    this.clipboard = makeClip(this.doc, ids.map((id) => this.doc.get(id)!), base);
+    if (!shareClip(this.clipboard)) this.print('The copied objects are too large to share with other CraftCAD windows; paste them in this window.', 'info');
+  }
 
   register(def: CommandDef): void {
     this.commands.set(def.name, def);

@@ -307,7 +307,7 @@ export class Drawing implements DocCtx {
   abort(): void {
     const t = this.txn;
     this.txn = null;
-    if (t) this.revert(t);
+    if (t) { this.revert(t); this.emit('layers'); }
   }
 
   private ensureTxn(): Txn {

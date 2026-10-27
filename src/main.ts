@@ -26,6 +26,7 @@ import { copyLayout, deleteLayout, renameLayout, VP_SCALES, scaleLabel } from '.
 import type { Layout } from './core/document.ts';
 import { vpScale } from './core/entities.ts';
 import { loadPrefs, watchPrefs } from './app/prefs.ts';
+import { loadSharedClip, watchSharedClip } from './app/clipshare.ts';
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -637,6 +638,9 @@ new ResizeObserver(() => {
 const prefs = loadPrefs(ed);
 if (prefs.palette) props.toggle(true);
 watchPrefs(ed, () => props.visible);
+// Objects copied in another CraftCAD window or tab can be pasted here.
+ed.clipboard = loadSharedClip();
+watchSharedClip((c) => { ed.clipboard = c; });
 updateStatus();
 renderTabs();
 ed.idlePrompt();
