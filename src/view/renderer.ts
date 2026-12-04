@@ -82,6 +82,8 @@ export interface OverlayState {
 }
 
 const PICKBOX = 5;
+/** Pan/zoom pause after which deferred work (GL re-tessellation, hover) runs. */
+export const NAV_SETTLE_MS = 200;
 const BATCHABLE = new Set(['line', 'circle', 'arc', 'polyline', 'ellipse', 'spline']);
 
 export class Renderer {
@@ -178,12 +180,21 @@ export class Renderer {
 
   private glBuilt: { ents: Map<number, Entity> | null; dark: boolean; mono: boolean } = { ents: null, dark: true, mono: false };
 
-  /** Rebuilds GL buffers if the drawing changed or the zoom moved far from the tessellation scale. */
+  /** Time of the last pan/zoom step (editor); zoom-driven GL rebuilds wait until it settles. */
+  navAt = 0;
+
+  /**
+   * Rebuilds GL buffers if the drawing changed or the zoom moved far from the tessellation
+   * scale. A rebuild only for zoom is put off while the user is still zooming or panning (it
+   * costs tens of ms on large drawings), unless the zoom drifted very far.
+   */
   private updateGL(doc: Drawing, ents: Map<number, Entity>, scale: number): void {
     const gl = this.gl!;
     const ratio = gl.builtScale ? scale / gl.builtScale : 0;
     const b = this.glBuilt;
-    if (this.glDirty || ratio > 4 || ratio < 0.25 || b.ents !== ents || b.dark !== this.darkBg || b.mono !== this.mono) {
+    const drift = ratio > 4 || ratio < 0.25;
+    const settling = performance.now() - this.navAt < NAV_SETTLE_MS && ratio < 64 && ratio > 1 / 64;
+    if (this.glDirty || (drift && !settling) || b.ents !== ents || b.dark !== this.darkBg || b.mono !== this.mono) {
       this.ltCache.clear();
       this.glBuilt = { ents, dark: this.darkBg, mono: this.mono };
       gl.build(doc, ents, scale, {

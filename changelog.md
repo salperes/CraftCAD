@@ -1,4 +1,18 @@
 ---------------------------------------------------------
+Rev. ID    : 19
+Version    : 0.5.6
+Rev. Date  : 04.12.2026
+Rev. Time  : 18:22:21
+Rev. Prompt: Açık olan uygulamada pan, zoom işlemleri zaman zaman takılıyor
+
+Rev. Report: (
+- Client: Fare altındaki nesne (vurgulama) ve object snap araması uzamsal ızgara indeksiyle yapılıyor (Drawing.query); önce her harekette tüm çizim taranıyordu — hu-train'de hareket başına 38 ms'ye kadar
+- Client: Pan ve tekerlek zoom'u sürerken vurgulama araması yapılmıyor; hareket durunca (200 ms) devam ediyor
+- Client: WebGL tamponu zoom 4 kat değişince yeniden kuruluyordu (~35 ms takılma); artık zoom/pan bitince kuruluyor (çok büyük zoom farkında hemen)
+- Client: Spline nokta dizileri nesne ve tolerans başına önbellekte; blok içindeki isabet testi noktayı blok koordinatına çevirerek yapılıyor (blok geometrisini her seferinde üretmiyor)
+- Test: hu-train pan/zoom oturumu — pickAt toplamı 990 → 13 ms, en yavaş çizim 42 → 19 ms, zoom sırasında GL yeniden kurulumu 12 → 0; test/navperf.mjs; indeks ve blok isabeti birim testleri; tüm UI testleri temiz
+)
+---------------------------------------------------------
 Rev. ID    : 18
 Version    : 0.5.5
 Rev. Date  : 04.12.2026

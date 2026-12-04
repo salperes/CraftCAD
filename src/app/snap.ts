@@ -2,7 +2,7 @@
 
 import {
   type Vec, type Prim,
-  dist, closestOnPrim, intersectPrims, closestOnSeg, angleBetween, polar, angInArc, boxIntersects,
+  dist, closestOnPrim, intersectPrims, closestOnSeg, angleBetween, polar, angInArc,
 } from '../core/geom.ts';
 import { type Entity, type SnapKind, entSnaps, entPrims } from '../core/entities.ts';
 import type { Drawing } from '../core/document.ts';
@@ -31,10 +31,9 @@ export function findSnap(
 ): SnapHit | null {
   const box = { minX: cursor.x - aperture, minY: cursor.y - aperture, maxX: cursor.x + aperture, maxY: cursor.y + aperture };
   const cands: Entity[] = [];
-  for (const e of doc.entities.values()) {
+  for (const e of doc.query(box)) {
     if (exclude?.has(e.id)) continue;
     if (!doc.isVisible(e)) continue;
-    if (!boxIntersects(doc.box(e), box)) continue;
     cands.push(e);
     if (cands.length > 400) break;
   }

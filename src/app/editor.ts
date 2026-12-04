@@ -11,7 +11,7 @@ import {
 } from '../core/entities.ts';
 import { Drawing, type SpaceState, type Layout } from '../core/document.ts';
 import { Viewport, vpModelView } from '../view/viewport.ts';
-import { Renderer, type OverlayState } from '../view/renderer.ts';
+import { Renderer, NAV_SETTLE_MS, type OverlayState } from '../view/renderer.ts';
 import { findSnap, DEFAULT_SNAPS, type SnapHit } from './snap.ts';
 import { makeClip, type ClipData } from '../core/clipboard.ts';
 import { shareClip } from './clipshare.ts';
@@ -163,6 +163,9 @@ export class Editor {
   private hotGrip: Vec | null = null;
   private panning: { x: number; y: number } | null = null;
   private lastMiddle = 0;
+  /** Pan/zoom in progress until this time: hover picking pauses, GL refinement waits. */
+  private navUntil = 0;
+  private navTimer = 0;
   private needsRender = true;
   private needsOverlay = true;
   /** Scratch: grip edit mode cycling */
@@ -827,13 +830,15 @@ export class Editor {
       this.gridSnapped = true;
     }
     this.cursorPt = pt;
-    // hover highlight
-    if (!p || p.kind === 'select' || p.kind === 'entity') {
+    // hover highlight (not while panning or zooming: it searches the drawing on every step)
+    const navigating = this.panning !== null || performance.now() < this.navUntil;
+    if (navigating) this.hoverId = null;
+    else if (!p || p.kind === 'select' || p.kind === 'entity') {
       const ps = this.gridSnapped ? this.view.toScreen(pt) : this.cursorScreen;
       const id = this.pickAt(ps, p?.kind === 'entity' ? p.filter : undefined);
       this.hoverId = id;
     } else this.hoverId = null;
-    this.hoverGrip = !p ? this.gripAt(this.gridSnapped ? this.view.toScreen(pt) : this.cursorScreen) : null;
+    this.hoverGrip = !p && !navigating ? this.gripAt(this.gridSnapped ? this.view.toScreen(pt) : this.cursorScreen) : null;
     // preview
     if (p?.kind === 'point' && p.o.preview) {
       try {
@@ -953,9 +958,8 @@ export class Editor {
     const box: Box = { minX: w.x - tol, minY: w.y - tol, maxX: w.x + tol, maxY: w.y + tol };
     let best: number | null = null;
     let bestD = Infinity;
-    for (const e of this.doc.entities.values()) {
+    for (const e of this.doc.query(box)) {
       if (!this.doc.isVisible(e)) continue;
-      if (!boxIntersects(this.doc.box(e), box)) continue;
       if (filter && !filter(e)) continue;
       if (!entHit(e, w, tol, this.doc)) continue;
       let d = tol;
@@ -1040,6 +1044,7 @@ export class Editor {
     if (this.panning) {
       this.navView().panPixels(s.x - this.panning.x, s.y - this.panning.y);
       this.afterNav();
+      this.noteNav();
       this.panning = { x: s.x, y: s.y };
       this.redraw();
     }
@@ -1137,9 +1142,19 @@ export class Editor {
   /** Last crossing window (STRETCH uses it). */
   lastWindow: Box | null = null;
 
+  /** Marks a pan/zoom step; when steps stop, refine the view and resume hover highlighting. */
+  private noteNav(): void {
+    const now = performance.now();
+    this.navUntil = now + NAV_SETTLE_MS;
+    this.renderer.navAt = now;
+    clearTimeout(this.navTimer);
+    this.navTimer = window.setTimeout(() => { this.redraw(); this.updateCursor(); }, NAV_SETTLE_MS + 20);
+  }
+
   onWheel(s: Vec, deltaY: number): void {
     this.navView().zoomAt(s, deltaY < 0 ? 1.25 : 0.8);
     this.afterNav();
+    this.noteNav();
     this.redraw();
     this.cursorScreen = s;
     this.updateCursor();

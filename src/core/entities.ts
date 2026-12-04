@@ -5,8 +5,8 @@ import { layoutMText, mtextPlain, type MLine } from './mtext.ts';
 import {
   type Vec, type Box, type Mat, type Prim,
   add, sub, mul, dist, mid, norm, perp, polar, angleOf, angleBetween, dir, dot, cross, rotate,
-  emptyBox, boxAdd, boxUnion, boxTransform, boxValid, arcBox, seg, arcPrim, bulgeSegPrim,
-  mxApply, mxApplyVec, mxDet, mxScaleFactor, mxInsert, mxMul, distToPrim, normAng, sweep,
+  emptyBox, boxAdd, boxUnion, boxTransform, boxValid, boxIntersects, arcBox, seg, arcPrim, bulgeSegPrim,
+  mxApply, mxApplyVec, mxDet, mxScaleFactor, mxInsert, mxMul, mxInvert, distToPrim, normAng, sweep,
   flattenBulge, flattenArc, pointInPolygon, TAU, lineLine, fmtNum, deg, primBox, IDENT,
 } from './geom.ts';
 
@@ -314,7 +314,22 @@ function deBoor(sp: SplineEnt, t: number): Vec {
   return { x: d[p].x / d[p].w, y: d[p].y / d[p].w };
 }
 
+/** Flattened points per spline object and tolerance (entities are replaced, never mutated). */
+const splineCache = new WeakMap<SplineEnt, Map<number, Vec[]>>();
+
+/** Points along a spline within maxErr. The array is shared: callers must not modify it. */
 export function flattenSpline(sp: SplineEnt, maxErr: number): Vec[] {
+  let byTol = splineCache.get(sp);
+  const hit = byTol?.get(maxErr);
+  if (hit) return hit;
+  const pts = flattenSplineRaw(sp, maxErr);
+  if (!byTol) splineCache.set(sp, (byTol = new Map()));
+  if (byTol.size >= 6) byTol.clear();
+  byTol.set(maxErr, pts);
+  return pts;
+}
+
+function flattenSplineRaw(sp: SplineEnt, maxErr: number): Vec[] {
   const n = sp.ctrl.length;
   if (n === 0) return [];
   if (n <= sp.degree || sp.knots.length !== n + sp.degree + 1) return sp.fit && sp.fit.length > 1 ? sp.fit.slice() : sp.ctrl.slice();
@@ -655,7 +670,7 @@ export function closedOutline(e: Entity, maxErr: number): Vec[] | null {
       if (!e.closed && !(e.pts.length > 2 && dist(e.pts[0], e.pts[e.pts.length - 1]) < 1e-9)) return null;
       return flattenPolyline(e, maxErr);
     }
-    case 'spline': return e.closed ? flattenSpline(e, maxErr) : null;
+    case 'spline': return e.closed ? flattenSpline(e, maxErr).slice() : null;
     case 'solid': return e.pts.slice();
     case 'viewport': return vpCorners(e);
     default: return null;
@@ -672,7 +687,7 @@ export function flattenPolyline(e: Pick<PolylineEnt, 'pts' | 'bulges' | 'closed'
   return out;
 }
 
-export function entHit(e: Entity, p: Vec, tol: number, ctx: DocCtx): boolean {
+export function entHit(e: Entity, p: Vec, tol: number, ctx: DocCtx, depth = 0): boolean {
   if (e.type === 'text' || e.type === 'mtext') return pointInPolygon(p, textCorners(e)) || entPrims(e, ctx).some((pr) => distToPrim(p, pr) <= tol);
   if (e.type === 'solid') return pointInPolygon(p, e.pts);
   if (e.type === 'hatch') {
@@ -681,11 +696,37 @@ export function entHit(e: Entity, p: Vec, tol: number, ctx: DocCtx): boolean {
     if (inside) return true;
   }
   if (e.type === 'insert') {
-    for (const a of e.attribs) if (entHit(a, p, tol, ctx)) return true;
+    for (const a of e.attribs) if (entHit(a, p, tol, ctx, depth + 1)) return true;
+    const blk = ctx.blocks.get(e.name);
+    if (!blk || depth >= MAX_BLOCK_DEPTH) return false;
+    // Uniform scale: map the point into block space and test the block's own objects.
+    if (Math.abs(Math.abs(e.sx) - Math.abs(e.sy)) <= 1e-9 * Math.max(Math.abs(e.sx), 1e-12)) {
+      let hit = false;
+      forEachInsertInstance(e, blk, (m) => {
+        if (hit) return;
+        const sf = mxScaleFactor(m) || 1;
+        const q = mxApply(mxInvert(m), p), t = tol / sf;
+        const near: Box = { minX: q.x - t, minY: q.y - t, maxX: q.x + t, maxY: q.y + t };
+        for (const be of blk.entities) {
+          if (!boxIntersects(childBox(be, ctx, depth + 1), near)) continue;
+          if (entHit(be, q, t, ctx, depth + 1)) { hit = true; return; }
+        }
+      });
+      return hit;
+    }
   }
   const prims = entPrims(e, ctx, tol * 0.5);
   for (const pr of prims) if (distToPrim(p, pr) <= tol) return true;
   return false;
+}
+
+/** Bounds of an object inside a block, cached per object (dimensions follow the style). */
+const childBoxes = new WeakMap<Entity, Box>();
+function childBox(e: Entity, ctx: DocCtx, depth: number): Box {
+  if (e.type === 'dimension') return entBox(e, ctx, depth);
+  let b = childBoxes.get(e);
+  if (!b) childBoxes.set(e, (b = entBox(e, ctx, depth)));
+  return b;
 }
 
 // ---------------------------------------------------------------------------

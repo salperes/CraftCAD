@@ -1,7 +1,7 @@
 // Drawing database: entities, layers, blocks, linetypes, header variables and undo history.
 
 import type { Vec, Box } from './geom.ts';
-import { emptyBox, boxUnion, boxValid } from './geom.ts';
+import { emptyBox, boxUnion, boxValid, boxIntersects } from './geom.ts';
 import {
   type Entity, type NewEntity, type BlockDef, type DimStyle, type DocCtx,
   BYLAYER, entBox, defaultDimStyle,
@@ -114,6 +114,24 @@ export const PAPER_SIZES: { name: string; w: number; h: number }[] = [
 export const defaultPaper = (): PaperSetup => ({ name: PAPER_SIZES[1].name, w: 420, h: 297, margins: [7.5, 7.5, 7.5, 7.5] });
 
 export const MODEL = 'Model';
+
+/** Grid over entity bounds: GRID_CELLS cells along the longer side of the extents. */
+const GRID_CELLS = 128;
+const GRID_STRIDE = 1 << 16;
+interface SpatialIndex {
+  ents: Map<number, Entity>;
+  version: number;
+  cell: number;
+  x0: number;
+  y0: number;
+  nx: number;
+  ny: number;
+  cells: Map<number, Entity[]>;
+  /** Objects with no bounds or spanning many cells, tested on every query. */
+  big: Entity[];
+  /** Draw order, so picking prefers what is drawn on top. */
+  order: Map<number, number>;
+}
 
 export type DocListener =(kind: 'entities' | 'layers' | 'all') => void;
 
@@ -259,7 +277,7 @@ export class Drawing implements DocCtx {
 
   /** Replaces an entity in a stored space without undo (viewport view changes). */
   setStored(target: Map<number, Entity>, e: Entity): void {
-    if (target === this.entities) this.boxCache.delete(e.id);
+    if (target === this.entities) { this.boxCache.delete(e.id); this.version++; }
     target.set(e.id, e);
     this.modified = true;
   }
@@ -269,7 +287,67 @@ export class Drawing implements DocCtx {
   }
 
   emit(kind: 'entities' | 'layers' | 'all' = 'entities'): void {
+    this.version++;
     for (const fn of this.listeners) fn(kind);
+  }
+
+  /** Bumped on every change notification; invalidates the spatial index. */
+  private version = 0;
+  private index: SpatialIndex | null = null;
+
+  /**
+   * Entities of the live space whose bounds touch the box, in draw order. Uses a uniform
+   * grid rebuilt after changes, so picking and snapping don't scan the whole drawing.
+   */
+  query(q: Box): Entity[] {
+    const ix = this.spatialIndex();
+    const out: Entity[] = [];
+    const seen = new Set<number>();
+    const test = (e: Entity) => {
+      if (seen.has(e.id)) return;
+      seen.add(e.id);
+      if (boxIntersects(this.box(e), q)) out.push(e);
+    };
+    for (const e of ix.big) test(e);
+    if (ix.cell > 0) {
+      const i0 = Math.max(0, Math.floor((q.minX - ix.x0) / ix.cell)), i1 = Math.min(ix.nx - 1, Math.floor((q.maxX - ix.x0) / ix.cell));
+      const j0 = Math.max(0, Math.floor((q.minY - ix.y0) / ix.cell)), j1 = Math.min(ix.ny - 1, Math.floor((q.maxY - ix.y0) / ix.cell));
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const e of ix.cells.get(i * GRID_STRIDE + j) ?? []) test(e);
+    }
+    return out.sort((a, b) => ix.order.get(a.id)! - ix.order.get(b.id)!);
+  }
+
+  private spatialIndex(): SpatialIndex {
+    const cur = this.index;
+    if (cur && cur.ents === this.entities && cur.version === this.version) return cur;
+    const ents = [...this.entities.values()];
+    const boxes = ents.map((e) => this.box(e));
+    let ext = emptyBox();
+    for (const b of boxes) if (boxValid(b)) ext = boxUnion(ext, b);
+    const ix: SpatialIndex = { ents: this.entities, version: this.version, cell: 0, x0: 0, y0: 0, nx: 0, ny: 0, cells: new Map(), big: [], order: new Map() };
+    ents.forEach((e, k) => ix.order.set(e.id, k));
+    if (boxValid(ext)) {
+      ix.cell = Math.max(ext.maxX - ext.minX, ext.maxY - ext.minY, 1e-9) / GRID_CELLS;
+      ix.x0 = ext.minX;
+      ix.y0 = ext.minY;
+      ix.nx = Math.floor((ext.maxX - ext.minX) / ix.cell) + 1;
+      ix.ny = Math.floor((ext.maxY - ext.minY) / ix.cell) + 1;
+    }
+    ents.forEach((e, k) => {
+      const b = boxes[k];
+      if (!ix.cell || !boxValid(b)) { ix.big.push(e); return; }
+      const i0 = Math.floor((b.minX - ix.x0) / ix.cell), i1 = Math.floor((b.maxX - ix.x0) / ix.cell);
+      const j0 = Math.floor((b.minY - ix.y0) / ix.cell), j1 = Math.floor((b.maxY - ix.y0) / ix.cell);
+      // Very large objects (frames, big hatches) are cheaper to test every time.
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > 64) { ix.big.push(e); return; }
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const key = i * GRID_STRIDE + j;
+        const c = ix.cells.get(key);
+        if (c) c.push(e); else ix.cells.set(key, [e]);
+      }
+    });
+    this.index = ix;
+    return ix;
   }
 
   allocId(): number {

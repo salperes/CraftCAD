@@ -8,7 +8,7 @@ import { readDxf } from '../src/io/dxfReader.ts';
 import { writeDxf } from '../src/io/dxfWriter.ts';
 import { loadDxfData } from '../src/io/files.ts';
 import * as G from '../src/core/geom.ts';
-import { entBox, entPrims, flattenSpline, type Entity, type LineEnt, type ArcEnt, type PolylineEnt } from '../src/core/entities.ts';
+import { entBox, entPrims, entHit, flattenSpline, type Entity, type LineEnt, type ArcEnt, type PolylineEnt } from '../src/core/entities.ts';
 import { trimCurve, extendCurve, offsetEntity, filletLines, breakCurve } from '../src/core/modify.ts';
 import { findBoundary } from '../src/core/region.ts';
 import { interpolateSpline } from '../src/core/spline.ts';
@@ -274,6 +274,37 @@ console.log('\nclipboard between drawings');
   const again = importClip(src, clip);
   src.commit();
   ok(src.blocks.size === 3 && again.every((e) => e.type !== 'dimension' || e.block === '*D1'), 'paste into the source drawing reuses its blocks');
+}
+
+console.log('\nspatial index and picking');
+{
+  const doc = new Drawing();
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 3000; i++) {
+    const x = rnd() * 10000, y = rnd() * 6000;
+    if (i % 3 === 0) doc.add({ type: 'circle', c: { x, y }, r: rnd() * 40 + 1 });
+    else doc.add({ type: 'line', p1: { x, y }, p2: { x: x + rnd() * 200 - 100, y: y + rnd() * 200 - 100 } });
+  }
+  doc.add({ type: 'polyline', pts: [{ x: -100, y: -100 }, { x: 10100, y: -100 }, { x: 10100, y: 6100 }, { x: -100, y: 6100 }], bulges: [0, 0, 0, 0], closed: true });
+  doc.commit();
+  let same = true;
+  for (let k = 0; k < 200 && same; k++) {
+    const x = rnd() * 10400 - 200, y = rnd() * 6400 - 200, r = rnd() * 300;
+    const q = { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r };
+    const brute = [...doc.entities.values()].filter((e) => G.boxIntersects(doc.box(e), q)).map((e) => e.id).join();
+    same = doc.query(q).map((e) => e.id).join() === brute;
+  }
+  ok(same, 'index query matches a full scan, in draw order (200 random boxes)');
+  const moved = [...doc.entities.values()][0];
+  doc.update({ ...moved, ...(moved.type === 'circle' ? { c: { x: 20000, y: 20000 } } : {}) } as Entity);
+  doc.commit();
+  ok(moved.type !== 'circle' || doc.query({ minX: 19990, minY: 19990, maxX: 20010, maxY: 20010 }).some((e) => e.id === moved.id), 'index follows edits');
+
+  // Picking inside a scaled, rotated block reference works in block space.
+  doc.blocks.set('B', { name: 'B', base: { x: 0, y: 0 }, entities: [{ id: 999001, type: 'line', layer: '0', color: 256, ltype: 'ByLayer', p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 } }] });
+  const ins = doc.add({ type: 'insert', name: 'B', p: { x: 500, y: 500 }, sx: 3, sy: 3, rot: Math.PI / 2, attribs: [] });
+  ok(entHit(ins, { x: 500.2, y: 515 }, 0.5, doc) && !entHit(ins, { x: 505, y: 515 }, 0.5, doc), 'hit test inside a scaled, rotated block reference');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
