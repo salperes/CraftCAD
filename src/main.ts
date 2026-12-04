@@ -1,7 +1,8 @@
 // Application shell: builds the workspace, wires the editor to the UI and files.
 
 import './styles.css';
-import { Editor, type EditorUI, type Settings } from './app/editor.ts';
+import { Editor, type EditorUI, type Settings, type DocViewState } from './app/editor.ts';
+import { Drawing } from './core/document.ts';
 import { registerCommands } from './app/commands/index.ts';
 import { Ribbon, escapeHtml } from './ui/ribbon.ts';
 import { CommandLine } from './ui/cmdline.ts';
@@ -100,22 +101,42 @@ appBtn.addEventListener('click', async () => {
 
 function renderTabs(): void {
   filetabs.innerHTML = '';
-  const tab = h('div', { class: 'ftab active' }, h('span', {}, ed.doc.fileName + (ed.doc.modified ? '*' : '')));
-  const x = h('span', { class: 'ftab-x', html: '&times;' });
-  x.addEventListener('click', () => void ed.runCommand('NEW'));
-  tab.append(x);
-  const plus = h('div', { class: 'ftab plus', title: 'New drawing' }, '+');
+  const tabEls = docTabs.map((t) => {
+    const active = t === activeTab;
+    const path = (active ? fileHandle : t.fileHandle)?.path;
+    const el = h('div', { class: 'ftab doc' + (active ? ' active' : ''), title: path ?? t.doc.fileName }, h('span', { class: 'ftab-name' }, t.doc.fileName + (t.doc.modified ? '*' : '')));
+    const x = h('span', { class: 'ftab-x', html: '&times;', title: 'Close' });
+    x.addEventListener('click', (ev) => { ev.stopPropagation(); void closeTab(t); });
+    el.append(x);
+    el.addEventListener('click', () => void activateTab(t));
+    // Middle click closes, like browser and AutoCAD tabs.
+    el.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); void closeTab(t); } });
+    el.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      showMenu([
+        { label: 'New', action: () => void ed.runCommand('NEW') },
+        { label: 'Open…', action: () => void ed.runCommand('OPEN') },
+        { sep: true, label: 'Save', action: () => void (async () => { if (await activateTab(t)) await ed.runCommand('QSAVE'); })() },
+        { label: 'Save As…', action: () => void (async () => { if (await activateTab(t)) await ed.runCommand('SAVEAS'); })() },
+        { sep: true, label: 'Close', action: () => void closeTab(t) },
+        { label: 'Close All Other Drawings', disabled: docTabs.length < 2, action: () => void closeOthers(t) },
+      ], { x: ev.clientX, y: ev.clientY }, 'shortcut-menu');
+    });
+    return el;
+  });
+  const plus = h('div', { class: 'ftab plus', title: 'New drawing (Ctrl+N)' }, '+');
   plus.addEventListener('click', () => void ed.runCommand('NEW'));
   const start = h('div', { class: 'ftab start', title: 'Start: open a recent drawing' }, 'Start');
   start.addEventListener('click', async () => {
     showMenu([{ label: 'Open…', icon: icon('open', 20), action: () => void ed.runCommand('OPEN') }, { sep: true }, ...(await recentEntries(15))], start, 'app-menu recent-menu');
   });
-  filetabs.append(start, tab, plus);
+  filetabs.append(start, ...tabEls, plus);
+  filetabs.querySelector('.ftab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   titleText.innerHTML = ed.blockEdit
     ? `CraftCAD &nbsp; <b>Block Editor - ${escapeHtml(ed.blockEdit.name)}</b> &nbsp; (${escapeHtml(ed.doc.fileName)})`
     : `CraftCAD ${APP_VERSION} &nbsp; <b>${escapeHtml(ed.doc.fileName)}</b>`;
   document.title = `${ed.doc.fileName}${ed.doc.modified ? '*' : ''} - CraftCAD ${APP_VERSION}`;
-  portal?.setModified(ed.doc.modified);
+  portal?.setModified(docTabs.some((t) => (t === activeTab ? portalBound : t.portalBound) && t.doc.modified));
 }
 
 // ---------------------------------------------------------------------------
@@ -306,6 +327,96 @@ const portal = portalHost();
 let portalBound: { readonly: boolean } | null = null;
 /** Format the current drawing is saved in (null = choose default on first save). */
 let currentFormat: SaveFormat | null = null;
+
+// ---------------------------------------------------------------------------
+// Document tabs: each open drawing keeps its file binding and editor state. The variables
+// above (fileHandle, currentFormat, portalBound) always describe the active tab.
+
+interface DocTab {
+  doc: Drawing;
+  fileHandle: FileHandle | null;
+  currentFormat: SaveFormat | null;
+  portalBound: { readonly: boolean } | null;
+  state: DocViewState | null;
+}
+let activeTab: DocTab = { doc: ed.doc, fileHandle: null, currentFormat: null, portalBound: null, state: null };
+const docTabs: DocTab[] = [activeTab];
+let untitled = 1;
+
+/** Switches to a drawing tab. A command waiting for input is cancelled first. */
+async function activateTab(t: DocTab): Promise<boolean> {
+  if (t === activeTab) return true;
+  if (!docTabs.includes(t) || inBlockEditor()) return false;
+  if (ed.busy && ed.prompt) await ed.cancel();
+  activeTab.fileHandle = fileHandle;
+  activeTab.currentFormat = currentFormat;
+  activeTab.portalBound = portalBound;
+  activeTab.state = ed.captureDocState();
+  activeTab = t;
+  fileHandle = t.fileHandle;
+  currentFormat = t.currentFormat;
+  portalBound = t.portalBound;
+  ed.setDocument(t.doc, t.state);
+  renderTabs();
+  renderLayoutTabs();
+  updateStatus();
+  ribbon.refresh();
+  props.refresh();
+  updateContext();
+  return true;
+}
+
+/** A new empty drawing tab after the active one (not shown yet). */
+function addTab(): DocTab {
+  const doc = new Drawing();
+  doc.fileName = `Drawing${++untitled}.dwg`;
+  const t: DocTab = { doc, fileHandle: null, currentFormat: null, portalBound: null, state: null };
+  docTabs.splice(docTabs.indexOf(activeTab) + 1, 0, t);
+  return t;
+}
+
+/** An untouched new drawing that a file being opened can replace (like AutoCAD's Drawing1). */
+function isPristine(t: DocTab): boolean {
+  const fh = t === activeTab ? fileHandle : t.fileHandle;
+  const pb = t === activeTab ? portalBound : t.portalBound;
+  return !fh && !pb && !t.doc.modified && t.doc.modelEntities.size === 0 && t.doc.layouts.every((l) => t.doc.paperEntities(l).size === 0);
+}
+
+/** The tab that already has this file open, if any. */
+async function tabWithFile(handle: FileHandle | null): Promise<DocTab | undefined> {
+  if (!handle) return undefined;
+  for (const t of docTabs) {
+    const fh = t === activeTab ? fileHandle : t.fileHandle;
+    if (!fh) continue;
+    if (handle.path && fh.path && (desktop ? handle.path.toLowerCase() === fh.path.toLowerCase() : handle.path === fh.path)) return t;
+    const same = (fh as unknown as { isSameEntry?: (o: unknown) => Promise<boolean> }).isSameEntry;
+    if (!handle.path && same && (await same.call(fh, handle).catch(() => false))) return t;
+  }
+  return undefined;
+}
+
+/** Closes a drawing tab, asking to save changes; the last tab is replaced by a new drawing. */
+async function closeTab(t: DocTab): Promise<boolean> {
+  if (!(await activateTab(t))) return false;
+  if (!(await confirmDiscard())) return false;
+  const i = docTabs.indexOf(t);
+  const next = docTabs[i + 1] ?? docTabs[i - 1] ?? addTab();
+  await activateTab(next);
+  docTabs.splice(docTabs.indexOf(t), 1);
+  if (!next.state) ed.view.fit({ minX: 0, minY: 0, maxX: 420, maxY: 297 });
+  renderTabs();
+  return true;
+}
+
+async function closeOthers(keep: DocTab): Promise<void> {
+  for (const t of docTabs.filter((x) => x !== keep)) if (!(await closeTab(t))) return;
+  await activateTab(keep);
+}
+
+function cycleTab(d: number): void {
+  if (docTabs.length < 2) return;
+  void activateTab(docTabs[(docTabs.indexOf(activeTab) + d + docTabs.length) % docTabs.length]);
+}
 const fmt = (id: string) => SAVE_FORMATS.find((f) => f.id === id)!;
 const DWG_VERSION_FMT: Record<string, string> = { AC1032: 'dwg2018', AC1027: 'dwg2013', AC1024: 'dwg2010', AC1021: 'dwg2007', AC1018: 'dwg2004', AC1015: 'dwg2000' };
 const w = window as unknown as {
@@ -344,6 +455,18 @@ async function confirmDiscard(): Promise<boolean> {
 }
 
 async function loadFile(file: File, handle: FileHandle | null, fromPortal: { readonly: boolean } | null = null): Promise<void> {
+  if (inBlockEditor()) return;
+  const open = await tabWithFile(handle);
+  if (open) {
+    await activateTab(open);
+    if (handle) void addRecent({ path: handle.path, handle: handle as unknown as StoredHandle });
+    cmdline.print(`${open.doc.fileName} is already open.`, 'info');
+    return;
+  }
+  // A file opens in a new tab, unless the current tab is an untouched new drawing.
+  const prev = activeTab;
+  const created = isPristine(activeTab) ? null : addTab();
+  if (created && !(await activateTab(created))) { docTabs.splice(docTabs.indexOf(created), 1); return; }
   portalBound = null;
   cmdline.print(`Opening ${file.name} (${(file.size / 1024).toFixed(0)} KB)…`, 'info');
   try {
@@ -368,6 +491,10 @@ async function loadFile(file: File, handle: FileHandle | null, fromPortal: { rea
   } catch (err) {
     console.error(err);
     cmdline.print(`Could not open ${file.name}: ${(err as Error).message}`, 'error');
+    if (created) {
+      await activateTab(prev);
+      docTabs.splice(docTabs.indexOf(created), 1);
+    }
   }
   renderTabs();
   renderLayoutTabs();
@@ -376,7 +503,7 @@ async function loadFile(file: File, handle: FileHandle | null, fromPortal: { rea
 }
 
 async function openDialog(): Promise<void> {
-  if (inBlockEditor() || !(await confirmDiscard())) return;
+  if (inBlockEditor()) return;
   if (desktop) {
     const r = await desktop.openDialog();
     if (r) await loadFile(new File([r.bytes as BlobPart], r.name), desktopHandle(r.path));
@@ -418,7 +545,7 @@ async function desktopSaveAs(name: string, cur: SaveFormat, st: ConverterStatus)
 
 /** Opens a drawing from the recent documents list. */
 async function openRecentItem(it: RecentItem): Promise<void> {
-  if (inBlockEditor() || !(await confirmDiscard())) return;
+  if (inBlockEditor()) return;
   const r = await openRecent(it).catch(() => null);
   if (!r) {
     if (desktop) {
@@ -532,7 +659,7 @@ async function installBundledOda(): Promise<boolean> {
 // Desktop: drawings opened from the command line / a second launch.
 desktop?.onOpenFile((f) => {
   void (async () => {
-    if (inBlockEditor() || !(await confirmDiscard())) return;
+    if (inBlockEditor()) return;
     await loadFile(new File([f.bytes as BlobPart], f.name), desktopHandle(f.path));
   })();
 });
@@ -554,21 +681,13 @@ async function saveToPortal(): Promise<void> {
   renderTabs();
 }
 
-let untitled = 1;
 async function newDrawing(): Promise<void> {
-  if (inBlockEditor() || !(await confirmDiscard())) return;
-  ed.doc.reset();
-  ed.resetSpaces();
-  ed.doc.fileName = `Drawing${++untitled}.dwg`;
-  fileHandle = null;
-  currentFormat = null;
-  portalBound = null;
-  ed.selection.clear();
+  if (inBlockEditor()) return;
+  const t = addTab();
+  if (!(await activateTab(t))) { docTabs.splice(docTabs.indexOf(t), 1); return; }
   ed.view.fit({ minX: 0, minY: 0, maxX: 420, maxY: 297 });
-  ed.doc.emit('all');
+  ed.redraw();
   renderTabs();
-  renderLayoutTabs();
-  updateStatus();
 }
 
 canvasWrap.addEventListener('dragover', (e) => { e.preventDefault(); canvasWrap.classList.add('drop'); });
@@ -577,9 +696,9 @@ canvasWrap.addEventListener('drop', async (e) => {
   e.preventDefault();
   canvasWrap.classList.remove('drop');
   const f = e.dataTransfer?.files?.[0];
-  if (f && (await confirmDiscard())) await loadFile(f, null);
+  if (f) await loadFile(f, null);
 });
-window.addEventListener('beforeunload', (e) => { if (ed.doc.modified) e.preventDefault(); });
+window.addEventListener('beforeunload', (e) => { if (docTabs.some((t) => t.doc.modified)) e.preventDefault(); });
 
 // ---------------------------------------------------------------------------
 // Editor UI bridge
@@ -601,6 +720,7 @@ const ui: EditorUI = {
   openFile: openDialog,
   saveFile,
   newDrawing,
+  closeDrawing: async () => { await closeTab(activeTab); },
   layerManager: () => layerManager(ed, () => ribbon.refresh()),
   properties: (show) => props.toggle(show),
   chooseFromList,
@@ -676,6 +796,8 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') ([...document.querySelectorAll<HTMLElement>('.modal-back:not([hidden]) .modal-x')].pop())?.click();
     return;
   }
+  if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
+  if (e.ctrlKey && e.key === 'F4') { e.preventDefault(); void closeTab(activeTab); return; }
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && cmdline.navigate(e.key === 'ArrowUp' ? -1 : 1)) { e.preventDefault(); return; }
   if (e.key === 'Tab' && ed.input) { cmdline.navigate(1); e.preventDefault(); return; }
   if (ed.onKey(e)) e.preventDefault();

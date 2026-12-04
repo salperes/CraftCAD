@@ -2,7 +2,7 @@
 
 Web-based 2D CAD with AutoCAD-style commands, DXF read/write and DWG read/write (via a local converter).
 
-**Mevcut Versiyon:** 0.5.6 (Rev. ID 19)
+**Mevcut Versiyon:** 0.6.0 (Rev. ID 20)
 
 ## Versioning and changelog
 
@@ -24,7 +24,7 @@ npm run electron # build + run the desktop app (unset ELECTRON_RUN_AS_NODE when 
 npm run dist:win # Windows installer (NSIS) in release/
 ```
 
-UI checks: `test/ui-shot.mjs`, `test/perf.mjs`, `test/otrack.mjs`, `test/gridsnap.mjs`, `test/layout.mjs`, `test/dwgsave.mjs`, `test/clipboard.mjs`, `test/saveas.mjs`, `test/recent.mjs`, `test/navperf.mjs` (pan/zoom smoothness) drive the running dev server with Playwright (headless Chromium). `test/acad-check.ps1` validates DXF/DWG output with AutoCAD Core Console when installed.
+UI checks: `test/ui-shot.mjs`, `test/perf.mjs`, `test/otrack.mjs`, `test/gridsnap.mjs`, `test/layout.mjs`, `test/dwgsave.mjs`, `test/clipboard.mjs`, `test/saveas.mjs`, `test/recent.mjs`, `test/navperf.mjs` (pan/zoom smoothness), `test/tabs.mjs` (document tabs) drive the running dev server with Playwright (headless Chromium). `test/acad-check.ps1` validates DXF/DWG output with AutoCAD Core Console when installed.
 
 ## Layout
 

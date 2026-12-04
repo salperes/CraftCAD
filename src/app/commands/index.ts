@@ -105,7 +105,8 @@ const defs: CommandDef[] = [
   { name: 'PSPACE', aliases: ['PS'], desc: 'Layout: edit paper space', fn: LO.PSPACE, noUndo: true, noRepeat: true },
   { name: 'PAGESETUP', desc: 'Layout: paper size and margins', fn: LO.PAGESETUP, noUndo: true, noRepeat: true },
   // File
-  { name: 'NEW', desc: 'File: new drawing', fn: U.NEW, noUndo: true, noRepeat: true },
+  { name: 'NEW', aliases: ['QNEW'], desc: 'File: new drawing in a new tab', fn: U.NEW, noUndo: true, noRepeat: true },
+  { name: 'CLOSE', desc: 'File: close the current drawing tab', fn: U.CLOSE, noUndo: true, noRepeat: true },
   { name: 'OPEN', desc: 'File: open DXF/DWG', fn: U.OPEN, noUndo: true, noRepeat: true },
   { name: 'QSAVE', aliases: ['SAVE'], desc: 'File: save', fn: U.QSAVE, noUndo: true, noRepeat: true },
   { name: 'SAVEAS', desc: 'File: save as', fn: U.SAVEAS, noUndo: true, noRepeat: true },

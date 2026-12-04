@@ -1,4 +1,20 @@
 ---------------------------------------------------------
+Rev. ID    : 20
+Version    : 0.6.0
+Rev. Date  : 04.12.2026
+Rev. Time  : 18:38:59
+Rev. Prompt: Birden fazla tab içinde dosya açamıyorum
+
+Rev. Report: (
+- Client: Çoklu çizim sekmeleri — her açık çizim kendi dosya sekmesinde; görünüm, seçim, layout/MSPACE durumu, dosya bağlantısı, kayıt biçimi ve geri alma geçmişi sekme başına
+- Client: NEW (Ctrl+N, +) yeni sekme açar; OPEN, son dosyalar, sürükle-bırak ve masaüstünde ikinci örnekten gelen dosya yeni sekmede açılır; dokunulmamış boş yeni çizim sekmesi varsa onun yerine
+- Client: Zaten açık dosya tekrar açılınca o sekmeye geçilir; açılamayan dosya için açılan sekme geri kapatılır
+- Client: Sekmeyi kapatma — ×, orta tık, CLOSE komutu, Ctrl+F4; kaydedilmemişse sorar. Sağ tık: New, Open, Save, Save As, Close, Close All Other Drawings. Son sekme kapanınca yeni boş çizim açılır
+- Client: Ctrl+Tab / Ctrl+Shift+Tab sekmeler arasında geçer (masaüstü); sekme değişince girdi bekleyen komut iptal edilir; pencere kapanırken herhangi bir sekmede kaydedilmemiş değişiklik varsa uyarır
+- Client: Kopyala/yapıştır sekmeler arasında çalışır (ortak pano)
+- Test: test/tabs.mjs (on adımlık senaryo); Electron'da ikinci örnekten dosya açma, Ctrl+Tab, Ctrl+F4 doğrulandı; diğer UI testleri ve npm test temiz
+)
+---------------------------------------------------------
 Rev. ID    : 19
 Version    : 0.5.6
 Rev. Date  : 04.12.2026

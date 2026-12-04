@@ -152,6 +152,7 @@ export async function AREA(ed: Editor): Promise<void> {
 
 export async function NEW(ed: Editor): Promise<void> { await ed.ui.newDrawing(); }
 export async function OPEN(ed: Editor): Promise<void> { await ed.ui.openFile(); }
+export async function CLOSE(ed: Editor): Promise<void> { await ed.ui.closeDrawing(); }
 export async function QSAVE(ed: Editor): Promise<void> { await ed.ui.saveFile(false); }
 export async function SAVEAS(ed: Editor): Promise<void> { await ed.ui.saveFile(true); }
 

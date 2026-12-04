@@ -83,6 +83,8 @@ export interface EditorUI {
   /** Save; formatId (a SAVE_FORMATS id) preselects the file type. */
   saveFile(saveAs: boolean, formatId?: string): Promise<void>;
   newDrawing(): Promise<void>;
+  /** Closes the current drawing tab (asks to save changes). */
+  closeDrawing(): Promise<void>;
   layerManager(): void;
   properties(show?: boolean): void;
   chooseFromList(title: string, items: string[]): Promise<string | null>;
@@ -96,6 +98,16 @@ export interface EditorUI {
   /** Layout tabs or the model/paper state changed. */
   onSpace(): void;
   pageSetup(l: Layout): Promise<void>;
+}
+
+/** Per-drawing editor state saved when switching document tabs. */
+export interface DocViewState {
+  view: { cx: number; cy: number; scale: number };
+  paperView: { cx: number; cy: number; scale: number };
+  modelView: { cx: number; cy: number; scale: number } | null;
+  activeVp: number | null;
+  selection: number[];
+  lastPoint: Vec;
 }
 
 export interface Settings {
@@ -173,14 +185,7 @@ export class Editor {
 
   constructor(main: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.renderer = new Renderer(main, overlay);
-    this.doc.on((kind) => {
-      this.needsRender = true;
-      this.renderer.glDirty = true;
-      // A new or loaded drawing starts on the Model tab.
-      if (kind === 'all' && this.activeVp !== null && this.doc.live !== 'model') this.activeVp = null;
-      if (kind === 'all' && !this.doc.layout) this.activeVp = null;
-      this.ui?.onDocChanged();
-    });
+    this.attach(this.doc);
     const loop = () => {
       if (this.needsRender) {
         this.needsRender = false;
@@ -195,6 +200,61 @@ export class Editor {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  /** Drawings whose change notifications are wired to the editor (one per document tab). */
+  private attached = new WeakSet<Drawing>();
+
+  private attach(doc: Drawing): void {
+    if (this.attached.has(doc)) return;
+    this.attached.add(doc);
+    doc.on((kind) => {
+      if (doc !== this.doc) return; // a drawing in another tab
+      this.needsRender = true;
+      this.renderer.glDirty = true;
+      // A new or loaded drawing starts on the Model tab.
+      if (kind === 'all' && this.activeVp !== null && this.doc.live !== 'model') this.activeVp = null;
+      if (kind === 'all' && !this.doc.layout) this.activeVp = null;
+      this.ui?.onDocChanged();
+    });
+  }
+
+  /** View, selection and layout state of the current drawing, kept while another tab is shown. */
+  captureDocState(): DocViewState {
+    const v = (x: Viewport) => ({ cx: x.cx, cy: x.cy, scale: x.scale });
+    return {
+      view: v(this.view), paperView: v(this.paperView), modelView: this.modelView, activeVp: this.activeVp,
+      selection: [...this.selection], lastPoint: this.lastPoint,
+    };
+  }
+
+  /** Shows another drawing (document tab switch). Running commands must be finished first. */
+  setDocument(doc: Drawing, st: DocViewState | null): void {
+    this.attach(doc);
+    this.doc = doc;
+    this.selection = new Set((st?.selection ?? []).filter((id) => doc.get(id)));
+    this.pending.clear();
+    this.previousSel = [];
+    this.hoverId = null;
+    this.hoverGrip = null;
+    this.hotGrip = null;
+    this.preview = [];
+    this.acquired = [];
+    this.tracking = [];
+    this.snapHit = null;
+    this.win = null;
+    this.activeVp = st?.activeVp ?? null;
+    this.modelView = st?.modelView ?? null;
+    if (st) {
+      Object.assign(this.view, st.view);
+      Object.assign(this.paperView, st.paperView);
+      this.lastPoint = st.lastPoint;
+    }
+    this.renderer.glDirty = true;
+    this.ui.onSelection();
+    this.ui.onStatus();
+    this.redraw();
+    this.updateCursor();
   }
 
   redraw(): void { this.needsRender = true; }

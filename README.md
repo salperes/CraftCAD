@@ -100,6 +100,15 @@ Masaüstü sürümünde yerel Aç/Kaydet pencereleri vardır; açılan DWG/DXF C
 kaydedilir. Dosya yolu komut satırından verilebilir (`CraftCAD.exe çizim.dwg`) ve uygulama tek
 örnek çalışır. Kaydedilmemiş değişiklik varsa kapatırken sorar.
 
+**Birden çok çizim:** her çizim kendi sekmesinde açılır (AutoCAD'deki dosya sekmeleri gibi). `+`,
+NEW (Ctrl+N) yeni sekme açar; OPEN, son dosyalar ve sürükle-bırak dosyayı yeni sekmede açar (boş, hiç
+dokunulmamış bir yeni çizim sekmesi varsa onun yerine). Zaten açık bir dosya tekrar açılırsa o sekmeye
+geçilir. Her sekme kendi görünümünü, seçimini, layout sekmesini ve geri alma geçmişini tutar;
+kopyala/yapıştır sekmeler arasında çalışır. Sekmedeki ×, orta tık, `CLOSE` ya da Ctrl+F4 sekmeyi
+kapatır (kaydedilmemiş değişiklik varsa sorar); sağ tık menüsünde "Close All Other Drawings" vardır.
+Ctrl+Tab / Ctrl+Shift+Tab sekmeler arasında geçer (masaüstünde; tarayıcılar bu kısayolu kendileri
+kullanır). Sekme değiştirmek, girdi bekleyen komutu iptal eder.
+
 **Son açılan dosyalar:** uygulama menüsünde "Recent Documents" ve dosya sekmelerindeki **Start**
 sekmesi son açılan/kaydedilen çizimleri listeler (masaüstünde Windows görev çubuğu atlama listesine
 de eklenir). Masaüstünde liste kullanıcı klasöründe tutulur, yeri değişen dosyalar "(not found)"
