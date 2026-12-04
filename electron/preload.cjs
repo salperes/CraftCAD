@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('craftcadDesktop', {
   openDialog: () => ipcRenderer.invoke('open-dialog'),
-  saveDialog: (name, ext, label) => ipcRenderer.invoke('save-dialog', { name, ext, label }),
+  saveDialog: (name, filters) => ipcRenderer.invoke('save-dialog', { name, filters }),
   writeFile: (path, bytes) => ipcRenderer.invoke('write-file', path, bytes),
   odaBundled: () => ipcRenderer.invoke('oda-bundled'),
   installOda: () => ipcRenderer.invoke('install-oda'),

@@ -1,4 +1,20 @@
 ---------------------------------------------------------
+Rev. ID    : 17
+Version    : 0.5.4
+Rev. Date  : 04.12.2026
+Rev. Time  : 17:30:58
+Rev. Prompt: Save As'te tek pencere olsun (1. seçenek): klasör, dosya adı ve tür Windows Kaydet penceresinde seçilsin
+
+Rev. Report: (
+- Desktop: SAVEAS doğrudan Windows Kaydet penceresini açıyor (klasör, ad, tür); CraftCAD'in ayrı "Save Drawing As" penceresi masaüstünde artık çıkmıyor
+- Desktop: Tür listesinde DWG ve DXF var; çizimin mevcut biçimi önce seçili. DWG sürümü çizimin sürümü (yeni çizimde 2018)
+- Desktop: Dönüştürücü yokken DWG kaydında paketle gelen ODA'yı kurma ya da DXF olarak kaydetme seçeneği soruluyor
+- Client: -SAVEAS komutu — DWG 2000/2004/2007/2010/2013/2018 veya DXF 2000/2018 sürümünü komut satırından seçip Save As açar
+- Client: Tireli komutlar (-SAVEAS) kayıtlıysa ayrı komut olarak çözülüyor
+- Web: Tarayıcıdaki Save As akışı değişmedi
+- Test: test/saveas.mjs (masaüstü köprüsü taklidiyle: tek pencere, DXF seçimi, -SAVEAS 2013, QSAVE yerinde, iptal); dwgsave.mjs ve npm test temiz
+)
+---------------------------------------------------------
 Rev. ID    : 16
 Version    : 0.5.3
 Rev. Date  : 27.10.2026

@@ -155,6 +155,14 @@ export async function OPEN(ed: Editor): Promise<void> { await ed.ui.openFile(); 
 export async function QSAVE(ed: Editor): Promise<void> { await ed.ui.saveFile(false); }
 export async function SAVEAS(ed: Editor): Promise<void> { await ed.ui.saveFile(true); }
 
+/** -SAVEAS: picks the DWG/DXF version on the command line, then opens Save As with it. */
+export async function SAVEAS_CMD(ed: Editor): Promise<void> {
+  const v = await ed.getKeyword('Enter file format [2000/2004/2007/2010/2013/2018/DXF] <2018>:', ['2000', '2004', '2007', '2010', '2013', '2018', 'DXF'], '2018');
+  let id = `dwg${v}`;
+  if (v === 'DXF') id = `dxf${await ed.getKeyword('Enter DXF version [2000/2018] <2000>:', ['2000', '2018'], '2000')}`;
+  await ed.ui.saveFile(true, id);
+}
+
 // ---------------------------------------------------------------------------
 // Clipboard
 

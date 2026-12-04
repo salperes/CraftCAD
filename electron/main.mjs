@@ -55,14 +55,13 @@ ipcMain.handle('open-dialog', async () => {
   return { path, name: basename(path), bytes: await readFile(path) };
 });
 
-ipcMain.handle('save-dialog', async (_e, { name, ext, label }) => {
-  const r = await dialog.showSaveDialog(win, {
-    title: 'Save Drawing As',
-    defaultPath: name,
-    filters: [{ name: label, extensions: [ext] }],
-  });
+// Single AutoCAD-style Save As: folder, name and file type in the Windows dialog.
+// filters: [{ name, extensions }], the first one preselected.
+ipcMain.handle('save-dialog', async (_e, { name, filters }) => {
+  const r = await dialog.showSaveDialog(win, { title: 'Save Drawing As', defaultPath: name, filters });
   if (r.canceled || !r.filePath) return null;
-  return extname(r.filePath) ? r.filePath : `${r.filePath}.${ext}`;
+  const known = filters.flatMap((f) => f.extensions.map((x) => '.' + x.toLowerCase()));
+  return known.includes(extname(r.filePath).toLowerCase()) ? r.filePath : `${r.filePath}.${filters[0].extensions[0]}`;
 });
 
 ipcMain.handle('write-file', async (_e, path, bytes) => {

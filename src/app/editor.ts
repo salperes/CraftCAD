@@ -80,7 +80,8 @@ export interface EditorUI {
   editText(opts: { initial: string; multiline: boolean; at: Vec; height: number }): Promise<string | null>;
   contextMenu(screen: Vec, items: MenuItem[]): void;
   openFile(): Promise<void>;
-  saveFile(saveAs: boolean): Promise<void>;
+  /** Save; formatId (a SAVE_FORMATS id) preselects the file type. */
+  saveFile(saveAs: boolean, formatId?: string): Promise<void>;
   newDrawing(): Promise<void>;
   layerManager(): void;
   properties(show?: boolean): void;
@@ -208,7 +209,10 @@ export class Editor {
   }
 
   resolveCommand(name: string): CommandDef | undefined {
-    const n = name.trim().toUpperCase().replace(/^[_.\-']+/, '');
+    // Command-line variants such as -SAVEAS are their own commands when registered.
+    const raw = name.trim().toUpperCase().replace(/^[_.']+/, '');
+    if (raw.startsWith('-') && this.commands.has(raw)) return this.commands.get(raw);
+    const n = raw.replace(/^-+/, '');
     return this.commands.get(n) ?? this.commands.get(this.aliases.get(n) ?? '');
   }
 

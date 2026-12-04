@@ -12,7 +12,7 @@ import { layerManager, pickAci, chooseFromList, hatchOptions, editTextInPlace, c
 import { saveDxfString } from './io/files.ts';
 import { openFile } from './io/dwg.ts';
 import { portalHost } from './io/portal.ts';
-import { converterStatus, serverConvert, SAVE_FORMATS, type SaveFormat } from './io/convert.ts';
+import { converterStatus, serverConvert, SAVE_FORMATS, type SaveFormat, type ConverterStatus } from './io/convert.ts';
 import { saveAsDialog } from './ui/saveas.ts';
 import { aboutDialog, APP_VERSION } from './ui/about.ts';
 import { fmtNum } from './core/geom.ts';
@@ -384,23 +384,53 @@ async function openDialog(): Promise<void> {
   inp.click();
 }
 
-async function saveFile(saveAs: boolean): Promise<void> {
+/**
+ * Desktop Save As: one Windows dialog for folder, name and type (DWG or DXF). The DWG/DXF
+ * version is the drawing's current one; -SAVEAS changes it.
+ */
+async function desktopSaveAs(name: string, cur: SaveFormat, st: ConverterStatus): Promise<{ path: string; fmt: SaveFormat } | null> {
+  let canDwg = st.available;
+  if (!canDwg && cur.ext === 'dwg') {
+    const a = await confirmDialog('Save Drawing As', 'Saving DWG needs ODA File Converter on this computer. Install the converter that comes with CraftCAD, or save as DXF?', ['Install', 'Save as DXF', 'Cancel']);
+    if (a === null || a === 'Cancel') return null;
+    if (a === 'Install') canDwg = (await installBundledOda()) && (await converterStatus(true)).available;
+  }
+  const dwg = cur.ext === 'dwg' ? cur : fmt('dwg2018');
+  const dxf = cur.ext === 'dxf' ? cur : fmt('dxf2000');
+  const dwgFilter = { name: dwg.label, extensions: ['dwg'] }, dxfFilter = { name: dxf.label, extensions: ['dxf'] };
+  const filters = !canDwg ? [dxfFilter] : cur.ext === 'dxf' ? [dxfFilter, dwgFilter] : [dwgFilter, dxfFilter];
+  const path = await desktop!.saveDialog(`${name.replace(/\.(dwg|dxf)$/i, '')}.${filters[0].extensions[0]}`, filters);
+  if (!path) return null;
+  if (/\.dxf$/i.test(path)) return { path, fmt: dxf };
+  if (!canDwg) { cmdline.print('DWG saving needs ODA File Converter; save as DXF or install the converter.', 'error'); return null; }
+  return { path, fmt: dwg };
+}
+
+async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
   if (inBlockEditor()) return;
   if (!saveAs && portal && portalBound) { await saveToPortal(); return; }
   const st = await converterStatus();
-  let f = currentFormat ?? (st.available ? fmt('dwg2018') : fmt('dxf2000'));
+  let f = (formatId ? SAVE_FORMATS.find((x) => x.id === formatId) : undefined) ?? currentFormat ?? (st.available ? fmt('dwg2018') : fmt('dxf2000'));
   if (!f.native && !st.available) {
-    cmdline.print('DWG saving needs ODA File Converter (or AutoCAD) on this computer; choose a DXF format or install the converter.', 'error');
+    if (!desktop) cmdline.print('DWG saving needs ODA File Converter (or AutoCAD) on this computer; choose a DXF format or install the converter.', 'error');
     saveAs = true;
   }
   let name = ed.doc.fileName.replace(/\.(dwg|dxf)$/i, '') + '.' + f.ext;
   // QSAVE writes silently only to a file handle in the same format; otherwise ask like AutoCAD.
   const silent = !saveAs && fileHandle && fileHandle.name.toLowerCase().endsWith('.' + f.ext);
+  let desktopPath: string | null = null;
   if (!silent) {
-    const r = await saveAsDialog(name, f, st, desktop ? installBundledOda : undefined);
-    if (!r) return;
-    name = r.name;
-    f = r.fmt;
+    if (desktop) {
+      const r = await desktopSaveAs(name, f, st);
+      if (!r) return;
+      desktopPath = r.path;
+      f = r.fmt;
+    } else {
+      const r = await saveAsDialog(name, f, st);
+      if (!r) return;
+      name = r.name;
+      f = r.fmt;
+    }
   }
   try {
     const t0 = performance.now();
@@ -415,10 +445,8 @@ async function saveFile(saveAs: boolean): Promise<void> {
       const wr = await fileHandle.createWritable();
       await wr.write(blob);
       await wr.close();
-    } else if (desktop) {
-      const path = await desktop.saveDialog(name, f.ext, f.label);
-      if (!path) return;
-      const hd = desktopHandle(path);
+    } else if (desktop && desktopPath) {
+      const hd = desktopHandle(desktopPath);
       const wr = await hd.createWritable();
       await wr.write(blob);
       await wr.close();

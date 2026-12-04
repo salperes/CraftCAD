@@ -109,6 +109,7 @@ const defs: CommandDef[] = [
   { name: 'OPEN', desc: 'File: open DXF/DWG', fn: U.OPEN, noUndo: true, noRepeat: true },
   { name: 'QSAVE', aliases: ['SAVE'], desc: 'File: save', fn: U.QSAVE, noUndo: true, noRepeat: true },
   { name: 'SAVEAS', desc: 'File: save as', fn: U.SAVEAS, noUndo: true, noRepeat: true },
+  { name: '-SAVEAS', desc: 'File: save as a chosen DWG/DXF version', fn: U.SAVEAS_CMD, noUndo: true, noRepeat: true },
 ];
 
 export function registerCommands(ed: Editor): void {
