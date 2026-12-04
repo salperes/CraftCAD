@@ -88,6 +88,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .ftab.plus, .ftab.start { padding: 0 9px; }
 .ftab:hover { color: var(--text); }
 .ftab-x { opacity: 0.6; font-size: 14px; }
+.ftab.start { cursor: pointer; }
+.rd-item { display: flex; flex-direction: column; line-height: 1.25; padding: 2px 0; max-width: 460px; }
+.rd-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-dir { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ftab-x:hover { opacity: 1; color: #ff8a80; }
 
 /* Workspace */

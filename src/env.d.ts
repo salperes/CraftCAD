@@ -10,5 +10,11 @@ interface Window {
     odaBundled(): Promise<{ installer: boolean; available: boolean }>;
     installOda(): Promise<{ ok: boolean; message: string }>;
     onOpenFile(cb: (f: CraftcadDesktopFile) => void): void;
+    /** Reads a drawing by path (recent documents); null if it can't be read. */
+    openPath(path: string): Promise<CraftcadDesktopFile | null>;
+    recentList(): Promise<{ path: string; time: number; exists: boolean }[]>;
+    recentAdd(path: string): Promise<unknown>;
+    recentRemove(path: string): Promise<unknown>;
+    recentClear(): Promise<unknown>;
   };
 }

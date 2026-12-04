@@ -14,6 +14,7 @@ import { openFile } from './io/dwg.ts';
 import { portalHost } from './io/portal.ts';
 import { converterStatus, serverConvert, SAVE_FORMATS, type SaveFormat, type ConverterStatus } from './io/convert.ts';
 import { saveAsDialog } from './ui/saveas.ts';
+import { recentList, addRecent, removeRecent, clearRecent, openRecent, type RecentItem, type StoredHandle } from './io/recent.ts';
 import { aboutDialog, APP_VERSION } from './ui/about.ts';
 import { fmtNum } from './core/geom.ts';
 import { ALL_SNAPS, SNAP_LABELS } from './app/snap.ts';
@@ -78,12 +79,14 @@ const search = h('div', { class: 'title-search', html: `${icon('search', 14)}<sp
 search.addEventListener('click', () => cmdline.print('Type a command name in the command line; press F1 for the command list.', 'info'));
 titlebar.append(appBtn, qat, titleText, search);
 
-appBtn.addEventListener('click', () => {
+appBtn.addEventListener('click', async () => {
+  const recent = await recentEntries();
   const entries: MenuEntry[] = [
     { label: 'New', icon: icon('new', 20), action: () => void ed.runCommand('NEW') },
     { label: 'Open…', icon: icon('open', 20), action: () => void ed.runCommand('OPEN') },
+    { label: 'Recent Documents', icon: icon('list', 20), submenu: recent },
     { label: 'Save', icon: icon('save', 20), action: () => void ed.runCommand('QSAVE') },
-    { label: 'Save As DXF…', icon: icon('saveAs', 20), action: () => void ed.runCommand('SAVEAS') },
+    { label: 'Save As…', icon: icon('saveAs', 20), action: () => void ed.runCommand('SAVEAS') },
     { sep: true, label: 'Purge', icon: icon('purge', 20), action: () => void ed.runCommand('PURGE') },
     { label: 'Commands (F1)', icon: icon('help', 20), action: () => void ed.runCommand('HELP') },
     { sep: true, label: "What's New", icon: icon('list', 20), action: () => aboutDialog('news') },
@@ -103,7 +106,11 @@ function renderTabs(): void {
   tab.append(x);
   const plus = h('div', { class: 'ftab plus', title: 'New drawing' }, '+');
   plus.addEventListener('click', () => void ed.runCommand('NEW'));
-  filetabs.append(h('div', { class: 'ftab start', title: 'Start' }, 'Start'), tab, plus);
+  const start = h('div', { class: 'ftab start', title: 'Start: open a recent drawing' }, 'Start');
+  start.addEventListener('click', async () => {
+    showMenu([{ label: 'Open…', icon: icon('open', 20), action: () => void ed.runCommand('OPEN') }, { sep: true }, ...(await recentEntries(15))], start, 'app-menu recent-menu');
+  });
+  filetabs.append(start, tab, plus);
   titleText.innerHTML = ed.blockEdit
     ? `CraftCAD &nbsp; <b>Block Editor - ${escapeHtml(ed.blockEdit.name)}</b> &nbsp; (${escapeHtml(ed.doc.fileName)})`
     : `CraftCAD ${APP_VERSION} &nbsp; <b>${escapeHtml(ed.doc.fileName)}</b>`;
@@ -291,7 +298,8 @@ function updateStatus(): void {
 // ---------------------------------------------------------------------------
 // File handling
 
-type FileHandle = { name: string; createWritable(): Promise<{ write(d: string | Blob): Promise<void>; close(): Promise<void> }> };
+/** Browser FileSystemFileHandle, or a desktop handle that also carries its path. */
+type FileHandle = { name: string; path?: string; createWritable(): Promise<{ write(d: string | Blob): Promise<void>; close(): Promise<void> }> };
 let fileHandle: FileHandle | null = null;
 // MSS Portal embedding: QSAVE of a drawing opened from the portal goes back to the file server (as DXF).
 const portal = portalHost();
@@ -311,6 +319,7 @@ const desktop = window.craftcadDesktop;
 function desktopHandle(path: string): FileHandle {
   return {
     name: path.split(/[\\/]/).pop() ?? path,
+    path,
     createWritable: async () => {
       let data: Uint8Array = new Uint8Array();
       return {
@@ -344,6 +353,7 @@ async function loadFile(file: File, handle: FileHandle | null, fromPortal: { rea
     const r = await openFile(ed.doc, file, (m) => cmdline.print(m, 'info'));
     fileHandle = handle;
     portalBound = fromPortal;
+    if (handle) void addRecent({ path: handle.path, handle: handle as unknown as StoredHandle });
     currentFormat = isDwg ? fmt(DWG_VERSION_FMT[head] ?? 'dwg2018') : fmt('dxf2000');
     ed.selection.clear();
     ed.resetSpaces();
@@ -406,6 +416,36 @@ async function desktopSaveAs(name: string, cur: SaveFormat, st: ConverterStatus)
   return { path, fmt: dwg };
 }
 
+/** Opens a drawing from the recent documents list. */
+async function openRecentItem(it: RecentItem): Promise<void> {
+  if (inBlockEditor() || !(await confirmDiscard())) return;
+  const r = await openRecent(it).catch(() => null);
+  if (!r) {
+    if (desktop) {
+      cmdline.print(`Cannot find ${it.path ?? it.name}; removed from the recent documents.`, 'error');
+      await removeRecent(it.key);
+    } else cmdline.print(`Could not open ${it.name}: access was not granted or the file was moved.`, 'error');
+    return;
+  }
+  await loadFile(r.file, r.path ? desktopHandle(r.path) : (r.handle as unknown as FileHandle));
+}
+
+/** Menu entries for the recent documents (numbered like AutoCAD's list). */
+async function recentEntries(limit = 9): Promise<MenuEntry[]> {
+  const list = (await recentList()).slice(0, limit);
+  if (!list.length) return [{ label: desktop || w.showOpenFilePicker ? 'No recent documents' : 'Recent documents need a browser with file access (Chrome or Edge)', disabled: true }];
+  const entries: MenuEntry[] = list.map((it, i) => {
+    const dir = it.path ? it.path.slice(0, it.path.length - it.name.length).replace(/[\\/]$/, '') : '';
+    return {
+      html: `<span class="menu-ico"></span><span class="menu-label rd-item"><span class="rd-name">${i + 1}  ${escapeHtml(it.name)}</span>${dir ? `<span class="rd-dir">${escapeHtml(dir)}${it.exists ? '' : ' (not found)'}</span>` : ''}</span>`,
+      disabled: !it.exists,
+      action: () => void openRecentItem(it),
+    };
+  });
+  entries.push({ sep: true, label: 'Clear Recent Documents', action: () => void clearRecent().then(() => cmdline.print('Recent documents cleared.', 'info')) });
+  return entries;
+}
+
 async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
   if (inBlockEditor()) return;
   if (!saveAs && portal && portalBound) { await saveToPortal(); return; }
@@ -465,6 +505,7 @@ async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
       a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     }
+    if (!silent && fileHandle) void addRecent({ path: fileHandle.path, handle: fileHandle as unknown as StoredHandle });
     ed.doc.fileName = name;
     ed.doc.modified = false;
     currentFormat = f;

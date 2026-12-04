@@ -55,6 +55,33 @@ ipcMain.handle('open-dialog', async () => {
   return { path, name: basename(path), bytes: await readFile(path) };
 });
 
+// Recent documents (application menu / Start): kept in userData, since the page's storage
+// is per origin and the server port can change between runs. Also fed to the Windows jump list.
+const RECENT_MAX = 20;
+const recentPath = () => join(app.getPath('userData'), 'recent.json');
+async function readRecent() {
+  try {
+    const l = JSON.parse(await readFile(recentPath(), 'utf8'));
+    return Array.isArray(l) ? l.filter((x) => x && typeof x.path === 'string') : [];
+  } catch { return []; }
+}
+async function writeRecent(l) {
+  await writeFile(recentPath(), JSON.stringify(l.slice(0, RECENT_MAX), null, 1));
+  return l.slice(0, RECENT_MAX);
+}
+const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+ipcMain.handle('recent-list', async () => (await readRecent()).map((x) => ({ ...x, exists: existsSync(x.path) })));
+ipcMain.handle('recent-add', async (_e, path) => {
+  app.addRecentDocument(path);
+  return writeRecent([{ path, time: Date.now() }, ...(await readRecent()).filter((x) => !samePath(x.path, path))]);
+});
+ipcMain.handle('recent-remove', async (_e, path) => writeRecent((await readRecent()).filter((x) => !samePath(x.path, path))));
+ipcMain.handle('recent-clear', async () => { app.clearRecentDocuments(); return writeRecent([]); });
+ipcMain.handle('open-path', async (_e, path) => {
+  try { return { path, name: basename(path), bytes: await readFile(path) }; } catch { return null; }
+});
+
 // Single AutoCAD-style Save As: folder, name and file type in the Windows dialog.
 // filters: [{ name, extensions }], the first one preselected.
 ipcMain.handle('save-dialog', async (_e, { name, filters }) => {
@@ -91,7 +118,10 @@ ipcMain.handle('install-oda', async () => {
 });
 
 async function createWindow() {
-  const { port } = await startServer({ root: join(app.getAppPath(), 'dist'), port: 0 });
+  // A fixed port keeps the page origin (and so its saved settings) the same between runs;
+  // fall back to any free port when it is taken.
+  const root = join(app.getAppPath(), 'dist');
+  const { port } = await startServer({ root, port: 47613 }).catch(() => startServer({ root, port: 0 }));
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1600,

@@ -2,7 +2,7 @@
 
 Web-based 2D CAD with AutoCAD-style commands, DXF read/write and DWG read/write (via a local converter).
 
-**Mevcut Versiyon:** 0.5.4 (Rev. ID 17)
+**Mevcut Versiyon:** 0.5.5 (Rev. ID 18)
 
 ## Versioning and changelog
 
@@ -24,12 +24,12 @@ npm run electron # build + run the desktop app (unset ELECTRON_RUN_AS_NODE when 
 npm run dist:win # Windows installer (NSIS) in release/
 ```
 
-UI checks: `test/ui-shot.mjs`, `test/perf.mjs`, `test/otrack.mjs`, `test/gridsnap.mjs`, `test/layout.mjs`, `test/dwgsave.mjs`, `test/clipboard.mjs`, `test/saveas.mjs` drive the running dev server with Playwright (headless Chromium). `test/acad-check.ps1` validates DXF/DWG output with AutoCAD Core Console when installed.
+UI checks: `test/ui-shot.mjs`, `test/perf.mjs`, `test/otrack.mjs`, `test/gridsnap.mjs`, `test/layout.mjs`, `test/dwgsave.mjs`, `test/clipboard.mjs`, `test/saveas.mjs`, `test/recent.mjs` drive the running dev server with Playwright (headless Chromium). `test/acad-check.ps1` validates DXF/DWG output with AutoCAD Core Console when installed.
 
 ## Layout
 
 - `src/core/` geometry, entities, drawing database, modify algorithms, MTEXT parsing
-- `src/io/` DXF reader/writer, DWG import (`dwg.ts`), conversion API client (`convert.ts`), MSS Portal embedding bridge (`portal.ts`)
+- `src/io/` DXF reader/writer, DWG import (`dwg.ts`), conversion API client (`convert.ts`), recent documents (`recent.ts`), MSS Portal embedding bridge (`portal.ts`)
 - `src/app/` editor (prompts, snapping, OTRACK, grips), commands, preferences
 - `src/view/` Canvas 2D renderer and WebGL layer
 - `src/ui/` ribbon, command line, dialogs, palettes, contextual tabs

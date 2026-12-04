@@ -8,4 +8,9 @@ contextBridge.exposeInMainWorld('craftcadDesktop', {
   odaBundled: () => ipcRenderer.invoke('oda-bundled'),
   installOda: () => ipcRenderer.invoke('install-oda'),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_e, f) => cb(f)),
+  openPath: (path) => ipcRenderer.invoke('open-path', path),
+  recentList: () => ipcRenderer.invoke('recent-list'),
+  recentAdd: (path) => ipcRenderer.invoke('recent-add', path),
+  recentRemove: (path) => ipcRenderer.invoke('recent-remove', path),
+  recentClear: () => ipcRenderer.invoke('recent-clear'),
 });

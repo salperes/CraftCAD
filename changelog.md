@@ -1,4 +1,20 @@
 ---------------------------------------------------------
+Rev. ID    : 18
+Version    : 0.5.5
+Rev. Date  : 04.12.2026
+Rev. Time  : 18:02:19
+Rev. Prompt: Son açtığım dosyaları shortlist içinden açabileyim
+
+Rev. Report: (
+- Client: Son açılan dosyalar — uygulama menüsünde "Recent Documents" alt menüsü (9 dosya) ve Start sekmesine tıklayınca liste (15 dosya); numaralı, klasör yolu altta, "Clear Recent Documents"
+- Client: Açılan ve Save As ile kaydedilen çizimler listenin başına eklenir; aynı dosya tekrar eklenmez
+- Desktop: Liste userData/recent.json'da tutulur, Windows atlama listesine de eklenir; bulunamayan dosya "(not found)" ile pasif gösterilir, açılamazsa listeden çıkarılır
+- Desktop: Uygulama sabit porttan (47613, doluysa rastgele) açılır; böylece CURSORSIZE gibi ayarlar yeniden başlatmada korunur (önceden her açılışta port değiştiği için kayboluyordu)
+- Web: Liste dosya tutamaçlarıyla IndexedDB'de tutulur (Chrome/Edge); listeden açarken tarayıcı izin isteyebilir. Sürükle-bırak ile açılanlar listeye girmez
+- Client: Uygulama menüsünde "Save As DXF…" etiketi "Save As…" oldu
+- Test: test/recent.mjs (tarayıcı, OPFS dosya tutamaçlarıyla); Electron'da gerçek IPC ile liste, yeniden başlatma ve ayar kalıcılığı doğrulandı; npm test, saveas.mjs, gridsnap.mjs temiz
+)
+---------------------------------------------------------
 Rev. ID    : 17
 Version    : 0.5.4
 Rev. Date  : 04.12.2026

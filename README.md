@@ -100,6 +100,12 @@ Masaüstü sürümünde yerel Aç/Kaydet pencereleri vardır; açılan DWG/DXF C
 kaydedilir. Dosya yolu komut satırından verilebilir (`CraftCAD.exe çizim.dwg`) ve uygulama tek
 örnek çalışır. Kaydedilmemiş değişiklik varsa kapatırken sorar.
 
+**Son açılan dosyalar:** uygulama menüsünde "Recent Documents" ve dosya sekmelerindeki **Start**
+sekmesi son açılan/kaydedilen çizimleri listeler (masaüstünde Windows görev çubuğu atlama listesine
+de eklenir). Masaüstünde liste kullanıcı klasöründe tutulur, yeri değişen dosyalar "(not found)"
+olarak gösterilir. Tarayıcıda (Chrome/Edge) dosya erişim izni IndexedDB'de saklanır; listeden açarken
+tarayıcı izni yeniden sorabilir. Sürükle-bırak ile açılan dosyalar listeye girmez.
+
 ODA File Converter kurulum paketleri `vendor/oda/` klasörüne konur (Windows `.msi`, macOS `.dmg`)
 ve kurulum paketine eklenir. ODA kurulu değilse Save As penceresinde "Install bundled ODA File
 Converter…" düğmesi çıkar. `vendor/` klasörü ODA lisansı nedeniyle git'e eklenmez; paketi
