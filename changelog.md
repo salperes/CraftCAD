@@ -1,4 +1,16 @@
 ---------------------------------------------------------
+Rev. ID    : 24
+Version    : 0.6.4
+Rev. Date  : 11.12.2026
+Rev. Time  : 00:15:45
+Rev. Prompt: devam
+
+Rev. Report: (
+- Build (macOS): dmg/zip adlarına mimari eklendi (CraftCAD-<sürüm>-arm64.dmg / -x64.dmg); önceden Intel paketi mimarisiz adla çıkıyordu
+- Docs: README'de Developer ID sertifikası ve notarize adımları (APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID) ve spctl ile doğrulama
+- Test: npm test temiz; dist:mac arm64 ve x64 dmg/zip üretti (Apple Development imzası, codesign --verify geçti, mimariler lipo ile doğrulandı), arm64 dmg'den uygulama açıldı ve kapandı. Notarize, Developer ID sertifikası olmadığı için atlandı (spctl: rejected, beklenen). Playwright UI testleri Mac'te: ui-shot, otrack, gridsnap, layout, clipboard, recent, tabs geçti; saveas DWG adımında durdu çünkü bu Mac'te ODA yok
+)
+---------------------------------------------------------
 Rev. ID    : 23
 Version    : 0.6.3
 Rev. Date  : 10.12.2026

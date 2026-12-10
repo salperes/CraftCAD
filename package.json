@@ -1,6 +1,6 @@
 {
   "name": "craftcad",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Lightweight web-based 2D CAD with AutoCAD-style commands, DXF and DWG support",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -65,6 +65,7 @@
         "dmg",
         "zip"
       ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
       "icon": "build/icon.png",
       "extraResources": [
         {
