@@ -1,4 +1,16 @@
 ---------------------------------------------------------
+Rev. ID    : 23
+Version    : 0.6.3
+Rev. Date  : 10.12.2026
+Rev. Time  : 20:22:29
+Rev. Prompt: Evet, Aşama 3
+
+Rev. Report: (
+- Server (macOS): ODA File Converter /Applications ve ~/Applications altında aranır; adında sürüm olan paketler ("ODAFileConverter 26.1.app") de bulunur, çalıştırılabilir dosya Info.plist'teki CFBundleExecutable'dan, okunamazsa Contents/MacOS içindeki ad eşleşmesinden alınır
+- Docs: README'de macOS'ta ODA'nın nerede arandığı
+- Test: npm test temiz; ~/Applications altında sahte ODA paketiyle bulma ve DXF→DWG dönüştürme zinciri (spawn, çıktı okuma) Mac'te uçtan uca doğrulandı, Info.plist olmadan yedek yol da doğrulandı. Gerçek ODA ile test edilemedi: opendesign.com'daki macOS indirme bağlantılarının dördü de 404 dönüyor (Windows/Linux çalışıyor)
+)
+---------------------------------------------------------
 Rev. ID    : 22
 Version    : 0.6.2
 Rev. Date  : 10.12.2026

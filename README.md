@@ -149,6 +149,8 @@ olarak geri alır. Save As penceresinde dosya türü seçilir; QSAVE aynı biçi
 - **ODA File Converter** (ücretsiz, tercih edilen): https://www.opendesign.com/guestfiles/oda_file_converter
   adresinden kurun. `C:\Program Files\ODA\ODAFileConverter*` altında otomatik bulunur; başka bir
   yerdeyse `ODA_FILE_CONVERTER` ortam değişkenine exe yolunu verin.
+  macOS'ta `/Applications` ya da `~/Applications` altındaki `ODAFileConverter*.app` (adında sürüm
+  numarası olsa da) otomatik bulunur.
 - **AutoCAD Core Console** (yedek): AutoCAD kuruluysa `accoreconsole.exe` otomatik kullanılır.
   `ACCORECONSOLE` ortam değişkeniyle de belirtilebilir.
 
