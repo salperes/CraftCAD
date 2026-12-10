@@ -115,6 +115,20 @@ de eklenir). Masaüstünde liste kullanıcı klasöründe tutulur, yeri değişe
 olarak gösterilir. Tarayıcıda (Chrome/Edge) dosya erişim izni IndexedDB'de saklanır; listeden açarken
 tarayıcı izni yeniden sorabilir. Sürükle-bırak ile açılan dosyalar listeye girmez.
 
+### macOS
+
+```bash
+npm run dist:mac:dir   # yalnızca CraftCAD.app, ad-hoc imzalı (hızlı): release/mac-arm64/
+npm run dist:mac       # dağıtım için dmg + zip (Apple Silicon ve Intel)
+```
+
+macOS'ta standart uygulama menüsü (CraftCAD, Edit, View, Window) vardır; Cmd+Q çıkar, metin
+alanlarında Cmd+C/V/X/A çalışır. `.dwg` ve `.dxf` dosyaları Finder'da çift tıklayarak, "Birlikte
+Aç" ile ya da Dock simgesine sürükleyerek açılır. Pencere kapanınca uygulama Dock'ta kalır; simgeye
+tıklamak yeni pencere açar. Keychain'de bir Apple imza sertifikası varsa electron-builder onu
+otomatik kullanır; başkalarına dağıtılacak sürüm için Developer ID sertifikası ve notarize gerekir,
+yoksa Gatekeeper uygulamayı açmaz.
+
 ODA File Converter kurulum paketleri `vendor/oda/` klasörüne konur (Windows `.msi`, macOS `.dmg`)
 ve kurulum paketine eklenir. ODA kurulu değilse Save As penceresinde "Install bundled ODA File
 Converter…" düğmesi çıkar. `vendor/` klasörü ODA lisansı nedeniyle git'e eklenmez; paketi
