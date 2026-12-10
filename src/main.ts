@@ -29,6 +29,7 @@ import type { Layout } from './core/document.ts';
 import { vpScale } from './core/entities.ts';
 import { loadPrefs, watchPrefs } from './app/prefs.ts';
 import { loadSharedClip, watchSharedClip } from './app/clipshare.ts';
+import { isMac, keyLabel } from './app/platform.ts';
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -66,8 +67,8 @@ const props = new PropertiesPalette(ed, paletteHost);
 const appBtn = h('button', { class: 'app-btn', title: 'Application menu', html: '<span class="logo">C</span>' });
 const qat = h('div', { class: 'qat' });
 const qatItems: [string, string, string][] = [
-  ['new', 'NEW', 'New (Ctrl+N)'], ['open', 'OPEN', 'Open (Ctrl+O)'], ['save', 'QSAVE', 'Save (Ctrl+S)'], ['saveAs', 'SAVEAS', 'Save As (Ctrl+Shift+S)'],
-  ['undo', 'UNDO', 'Undo (Ctrl+Z)'], ['redo', 'REDO', 'Redo (Ctrl+Y)'],
+  ['new', 'NEW', keyLabel('New (Ctrl+N)')], ['open', 'OPEN', keyLabel('Open (Ctrl+O)')], ['save', 'QSAVE', keyLabel('Save (Ctrl+S)')], ['saveAs', 'SAVEAS', keyLabel('Save As (Ctrl+Shift+S)')],
+  ['undo', 'UNDO', keyLabel('Undo (Ctrl+Z)')], ['redo', 'REDO', isMac ? 'Redo (⇧⌘Z)' : 'Redo (Ctrl+Y)'],
 ];
 for (const [ico, cmd, tip] of qatItems) {
   const b = h('button', { class: 'qat-btn', html: icon(ico, 18) });
@@ -124,7 +125,7 @@ function renderTabs(): void {
     });
     return el;
   });
-  const plus = h('div', { class: 'ftab plus', title: 'New drawing (Ctrl+N)' }, '+');
+  const plus = h('div', { class: 'ftab plus', title: keyLabel('New drawing (Ctrl+N)') }, '+');
   plus.addEventListener('click', () => void ed.runCommand('NEW'));
   const start = h('div', { class: 'ftab start', title: 'Start: open a recent drawing' }, 'Start');
   start.addEventListener('click', async () => {
@@ -286,7 +287,7 @@ for (const t of toggles) {
 }
 const propsBtn = h('button', { class: 'sb-btn', html: icon('properties', 18) });
 propsBtn.addEventListener('click', () => props.toggle());
-tooltip(propsBtn, 'Properties palette', 'Ctrl+1');
+tooltip(propsBtn, 'Properties palette', keyLabel('Ctrl+1'));
 const menuBtn = h('button', { class: 'sb-btn', html: icon('menu', 18) });
 menuBtn.addEventListener('click', () => showMenu([
   { label: 'Crosshair size', submenu: [5, 10, 25, 50, 100].map((n) => ({ label: `${n}%`, checked: ed.renderer.cursorSize === n, action: () => { ed.renderer.cursorSize = n; ed.redrawOverlay(); } })) },
@@ -798,6 +799,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
   if (e.ctrlKey && e.key === 'F4') { e.preventDefault(); void closeTab(activeTab); return; }
+  // macOS: Cmd+W closes the drawing tab, Cmd+Shift+[ / ] switch tabs (Cmd+Tab belongs to the system).
+  if (isMac && e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); void closeTab(activeTab); return; }
+  if (isMac && e.metaKey && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { e.preventDefault(); cycleTab(e.code === 'BracketLeft' ? -1 : 1); return; }
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && cmdline.navigate(e.key === 'ArrowUp' ? -1 : 1)) { e.preventDefault(); return; }
   if (e.key === 'Tab' && ed.input) { cmdline.navigate(1); e.preventDefault(); return; }
   if (ed.onKey(e)) e.preventDefault();
@@ -835,6 +839,6 @@ watchSharedClip((c) => { ed.clipboard = c; });
 updateStatus();
 renderTabs();
 ed.idlePrompt();
-cmdline.print('CraftCAD ready. Type a command (LINE, CIRCLE, TRIM…) or press F1 for the list. Open DXF/DWG with Ctrl+O or drag & drop.', 'info');
+cmdline.print(keyLabel('CraftCAD ready. Type a command (LINE, CIRCLE, TRIM…) or press F1 for the list. Open DXF/DWG with Ctrl+O or drag & drop.'), 'info');
 (window as unknown as { craftcad: Editor }).craftcad = ed;
 portal?.onLoad((f) => void loadFile(new File([f.data], f.fileName), null, { readonly: f.readonly }));

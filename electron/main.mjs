@@ -192,7 +192,7 @@ async function openWindow() {
   win.webContents.on('will-prevent-unload', (e) => {
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question', buttons: ['Close without saving', 'Cancel'], defaultId: 1, cancelId: 1,
-      title: 'CraftCAD', message: 'The drawing has unsaved changes.', detail: 'Close CraftCAD and discard them?',
+      title: 'CraftCAD', message: 'The drawing has unsaved changes.', detail: isMac ? 'Close the window and discard them?' : 'Close CraftCAD and discard them?',
     });
     if (choice === 0) e.preventDefault();
   });

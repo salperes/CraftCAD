@@ -10,6 +10,7 @@ import { h, showMenu } from './dom.ts';
 import { ctxPanel, ctxBig, ctxSmall, ctxCol, ctxField } from './ribbon.ts';
 import { activeTextEditor } from './texteditor.ts';
 import { patternSwatch } from './dialogs.ts';
+import { keyLabel } from '../app/platform.ts';
 
 export interface Context { key: string; name: string; build: (body: HTMLElement) => void }
 
@@ -40,9 +41,9 @@ export function textEditorContext(ed: Editor, pickColor: (c: number) => Promise<
         ctxPanel('Formatting',
           ctxCol(
             h('div', { class: 'ctx-row' },
-              ctxSmall('Bold (Ctrl+B)', 'bold', () => te.exec('bold'), false, st.bold),
-              ctxSmall('Italic (Ctrl+I)', 'italic', () => te.exec('italic'), false, st.italic),
-              ctxSmall('Underline (Ctrl+U)', 'underline', () => te.exec('underline'), false, st.underline),
+              ctxSmall(keyLabel('Bold (Ctrl+B)'), 'bold', () => te.exec('bold'), false, st.bold),
+              ctxSmall(keyLabel('Italic (Ctrl+I)'), 'italic', () => te.exec('italic'), false, st.italic),
+              ctxSmall(keyLabel('Underline (Ctrl+U)'), 'underline', () => te.exec('underline'), false, st.underline),
             ),
             ctxSmall('Color', 'textColor', (el) => showMenu([
               { label: 'ByLayer (clear formatting)', action: () => te.color(null) },

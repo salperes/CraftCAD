@@ -125,7 +125,12 @@ npm run dist:mac       # dağıtım için dmg + zip (Apple Silicon ve Intel)
 macOS'ta standart uygulama menüsü (CraftCAD, Edit, View, Window) vardır; Cmd+Q çıkar, metin
 alanlarında Cmd+C/V/X/A çalışır. `.dwg` ve `.dxf` dosyaları Finder'da çift tıklayarak, "Birlikte
 Aç" ile ya da Dock simgesine sürükleyerek açılır. Pencere kapanınca uygulama Dock'ta kalır; simgeye
-tıklamak yeni pencere açar. Keychain'de bir Apple imza sertifikası varsa electron-builder onu
+tıklamak yeni pencere açar.
+
+Kısayollarda Ctrl yerine ⌘ kullanılır (⌘Z, ⇧⌘Z, ⌘C/V, ⌘S, ⌘1…) ve etiketlerde ⌘ görünür. Klavyedeki
+delete tuşu seçili nesneleri siler, ⌘W çizim sekmesini kapatır, Ctrl+Tab ya da ⇧⌘[ / ⇧⌘] (Türkçe Q
+klavyede ⇧⌘Ğ / ⇧⌘Ü) sekmeler arasında geçer. F3, F7–F12 için fn tuşuna basılı tutun ya da durum
+çubuğundaki düğmeleri kullanın. Keychain'de bir Apple imza sertifikası varsa electron-builder onu
 otomatik kullanır; başkalarına dağıtılacak sürüm için Developer ID sertifikası ve notarize gerekir,
 yoksa Gatekeeper uygulamayı açmaz.
 

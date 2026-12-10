@@ -15,6 +15,7 @@ import { Renderer, NAV_SETTLE_MS, type OverlayState } from '../view/renderer.ts'
 import { findSnap, DEFAULT_SNAPS, type SnapHit } from './snap.ts';
 import { makeClip, type ClipData } from '../core/clipboard.ts';
 import { shareClip } from './clipshare.ts';
+import { isMac } from './platform.ts';
 
 export class CancelError extends Error {
   constructor() { super('*Cancel*'); }
@@ -1427,6 +1428,7 @@ export class Editor {
       const key = k.toLowerCase();
       const map: Record<string, string> = { z: 'UNDO', y: 'REDO', c: 'COPYCLIP', v: 'PASTECLIP', x: 'CUTCLIP', s: 'QSAVE', o: 'OPEN', n: 'NEW', a: 'SELECTALL', '1': 'PROPERTIES', p: 'PLOT' };
       if (key === 's' && ev.shiftKey) { void this.runCommand('SAVEAS'); return true; }
+      if (key === 'z' && ev.shiftKey) { void this.runCommand('REDO'); return true; }
       if (map[key] && map[key] !== 'PLOT') { void this.runCommand(map[key]); return true; }
       return false;
     }
@@ -1439,6 +1441,9 @@ export class Editor {
       this.submit();
       return true;
     }
+    // macOS keyboards have no Delete key: their "delete" sends Backspace, so it erases the selection there.
+    const eraseKey = k === 'Delete' || (isMac && k === 'Backspace');
+    if (eraseKey && !this.prompt && !this.input && this.selection.size) { void this.runCommand('ERASE'); return true; }
     if (k === 'Backspace') { this.setInput(this.input.slice(0, -1)); return true; }
     if (k === 'Delete' && !this.prompt && !this.input) {
       if (this.selection.size) void this.runCommand('ERASE');

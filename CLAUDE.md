@@ -2,7 +2,7 @@
 
 Web-based 2D CAD with AutoCAD-style commands, DXF read/write and DWG read/write (via a local converter).
 
-**Mevcut Versiyon:** 0.6.1 (Rev. ID 21)
+**Mevcut Versiyon:** 0.6.2 (Rev. ID 22)
 
 ## Versioning and changelog
 
