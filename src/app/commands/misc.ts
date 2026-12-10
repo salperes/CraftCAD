@@ -7,6 +7,7 @@ import {
 import { type Entity, type BlockDef, entDescribe, entTransform, polyArea, blockBox } from '../../core/entities.ts';
 import { type Editor, stripId } from '../editor.ts';
 import { importClip } from '../../core/clipboard.ts';
+import { isMac } from '../platform.ts';
 
 const isPt = (x: unknown): x is Vec => typeof x === 'object' && x !== null && 'x' in x;
 
@@ -348,5 +349,7 @@ export async function HELP(ed: Editor): Promise<void> {
   }
   ed.print('CraftCAD commands — type a name or alias and press Enter/Space:', 'list');
   for (const [g, list] of Object.entries(groups)) ed.print(`  ${g}: ${list.join(', ')}`, 'list');
-  ed.print('  Keys: F3 Osnap, F7 Grid, F8 Ortho, F9 Snap, F10 Polar, F12 Dyn, Esc cancel, Space/Enter repeat, Ctrl+Z/Y undo/redo', 'list');
+  ed.print(isMac
+    ? '  Keys (hold fn for F-keys, or use the status bar buttons): F3 Osnap, F7 Grid, F8 Ortho, F9 Snap, F10 Polar, F12 Dyn, Esc cancel, Space/Enter repeat, ⌘Z/⇧⌘Z undo/redo, delete erases the selection, ⌘W closes the drawing'
+    : '  Keys: F3 Osnap, F7 Grid, F8 Ortho, F9 Snap, F10 Polar, F12 Dyn, Esc cancel, Space/Enter repeat, Ctrl+Z/Y undo/redo', 'list');
 }

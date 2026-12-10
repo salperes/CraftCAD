@@ -11,8 +11,11 @@ import { startServer } from '../server/serve.mjs';
 import { converterInfo } from '../server/convert.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const isMac = process.platform === 'darwin';
 let win = null;
-let pendingFile = null;
+let pageLoaded = false;
+let pendingFiles = [];
+let serverPort = null;
 
 const drawingArg = (argv) => argv.slice(1).find((a) => /\.(dwg|dxf)$/i.test(a) && existsSync(a)) ?? null;
 
@@ -22,12 +25,48 @@ app.on('second-instance', (_e, argv) => {
   if (win.isMinimized()) win.restore();
   win.focus();
   const f = drawingArg(argv);
-  if (f) void sendFile(f);
+  if (f) void openOrQueue(f);
 });
+
+// macOS: Finder double-click, "Open With", and dropping on the Dock icon send open-file
+// (often before the app is ready) instead of passing the path on the command line.
+app.on('open-file', (e, path) => {
+  e.preventDefault();
+  if (!/\.(dwg|dxf)$/i.test(path)) return;
+  void openOrQueue(path);
+});
+
+async function openOrQueue(path) {
+  if (win && pageLoaded) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    return sendFile(path);
+  }
+  pendingFiles.push(path);
+  if (!win && app.isReady()) await createWindow();
+}
 
 async function sendFile(path) {
   const bytes = await readFile(path);
   win?.webContents.send('open-file', { path, name: basename(path), bytes });
+}
+
+/** macOS needs an application menu: without one Cmd+Q/H and Cmd+C/V/X/A in text fields do nothing.
+ *  Accelerators only reach the menu when the page leaves the key unhandled, so the drawing's
+ *  own Cmd+Z/C/V (UNDO, COPYCLIP, PASTECLIP) still win on the canvas. Cmd+W is left to the page. */
+function macMenu() {
+  return Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+        { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      ],
+    },
+    { label: 'View', submenu: [{ role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
+  ]);
 }
 
 /** Folder with the bundled ODA File Converter installer (packaged: resources/oda, dev: vendor/oda). */
@@ -117,12 +156,22 @@ ipcMain.handle('install-oda', async () => {
     : { ok: false, message: `ODA File Converter setup did not complete (exit code ${code}).` };
 });
 
-async function createWindow() {
+let creating = null;
+function createWindow() {
+  creating ??= openWindow().finally(() => { creating = null; });
+  return creating;
+}
+
+async function openWindow() {
   // A fixed port keeps the page origin (and so its saved settings) the same between runs;
-  // fall back to any free port when it is taken.
-  const root = join(app.getAppPath(), 'dist');
-  const { port } = await startServer({ root, port: 47613 }).catch(() => startServer({ root, port: 0 }));
-  Menu.setApplicationMenu(null);
+  // fall back to any free port when it is taken. Started once: on macOS the window can be
+  // closed and reopened while the app keeps running.
+  if (serverPort === null) {
+    const root = join(app.getAppPath(), 'dist');
+    ({ port: serverPort } = await startServer({ root, port: 47613 }).catch(() => startServer({ root, port: 0 })));
+  }
+  Menu.setApplicationMenu(isMac ? macMenu() : null);
+  pageLoaded = false;
   win = new BrowserWindow({
     width: 1600,
     height: 1000,
@@ -143,7 +192,7 @@ async function createWindow() {
   win.webContents.on('will-prevent-unload', (e) => {
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question', buttons: ['Close without saving', 'Cancel'], defaultId: 1, cancelId: 1,
-      title: 'CraftCAD', message: 'The drawing has unsaved changes.', detail: 'Close CraftCAD and discard them?',
+      title: 'CraftCAD', message: 'The drawing has unsaved changes.', detail: isMac ? 'Close the window and discard them?' : 'Close CraftCAD and discard them?',
     });
     if (choice === 0) e.preventDefault();
   });
@@ -154,12 +203,18 @@ async function createWindow() {
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.on('did-finish-load', () => {
-    if (pendingFile) { void sendFile(pendingFile); pendingFile = null; }
+    pageLoaded = true;
+    const files = pendingFiles;
+    pendingFiles = [];
+    for (const f of files) void sendFile(f);
   });
-  win.on('closed', () => { win = null; });
-  await win.loadURL(`http://127.0.0.1:${port}/`);
+  win.on('closed', () => { win = null; pageLoaded = false; });
+  await win.loadURL(`http://127.0.0.1:${serverPort}/`);
 }
 
-pendingFile = drawingArg(process.argv);
+const argFile = drawingArg(process.argv);
+if (argFile) pendingFiles.push(argFile);
 app.whenReady().then(createWindow);
-app.on('window-all-closed', () => app.quit());
+// macOS convention: the app stays in the Dock after its window closes; clicking it reopens one.
+app.on('window-all-closed', () => { if (!isMac) app.quit(); });
+app.on('activate', () => { if (!win) void createWindow(); });

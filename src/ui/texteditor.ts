@@ -6,6 +6,7 @@ import { aciToCss } from '../core/aci.ts';
 import { TEXT_FONT } from '../core/entities.ts';
 import { mtextToHtml, htmlToMtext } from '../core/mtext.ts';
 import { h } from './dom.ts';
+import { modKey } from '../app/platform.ts';
 
 export interface ActiveTextEditor {
   h: number;
@@ -109,8 +110,8 @@ export function editMText(
     area.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-      else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); finish(true); }
-      else if (e.ctrlKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
+      else if (e.key === 'Enter' && modKey(e)) { e.preventDefault(); finish(true); }
+      else if (modKey(e) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         active?.exec(({ b: 'bold', i: 'italic', u: 'underline' } as const)[e.key.toLowerCase() as 'b' | 'i' | 'u']);
       }

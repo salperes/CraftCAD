@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdtemp, writeFile, readFile, rm, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 
@@ -34,10 +34,37 @@ function findOda() {
     }
     return null;
   }
-  for (const p of ['/usr/bin/ODAFileConverter', '/usr/local/bin/ODAFileConverter', '/opt/ODAFileConverter/ODAFileConverter', '/Applications/ODAFileConverter.app/Contents/MacOS/ODAFileConverter']) {
+  if (process.platform === 'darwin') return findOdaMac();
+  for (const p of ['/usr/bin/ODAFileConverter', '/usr/local/bin/ODAFileConverter', '/opt/ODAFileConverter/ODAFileConverter']) {
     if (existsSync(p)) return p;
   }
   return null;
+}
+
+/** macOS: the app bundle's name carries the version on some releases ("ODAFileConverter 25.12.app"),
+ *  so /Applications and ~/Applications are scanned and the executable is taken from Info.plist. */
+function findOdaMac() {
+  for (const root of ['/Applications', join(homedir(), 'Applications')]) {
+    if (!existsSync(root)) continue;
+    const apps = readdirSync(root).filter((d) => /^ODA\s*File\s*Converter.*\.app$/i.test(d)).sort().reverse();
+    for (const a of apps) {
+      const exe = bundleExecutable(join(root, a));
+      if (exe) return exe;
+    }
+  }
+  return null;
+}
+
+function bundleExecutable(app) {
+  const macos = join(app, 'Contents', 'MacOS');
+  try {
+    const plist = readFileSync(join(app, 'Contents', 'Info.plist'), 'utf8');
+    const name = /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
+    if (name && existsSync(join(macos, name))) return join(macos, name);
+  } catch { /* binary plist or missing: fall back to a name match */ }
+  if (!existsSync(macos)) return null;
+  const hit = readdirSync(macos).find((f) => /ODA\s*File\s*Converter/i.test(f));
+  return hit ? join(macos, hit) : null;
 }
 
 function findAccore() {

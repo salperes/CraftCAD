@@ -7,6 +7,7 @@ import { ACI, aciToCss, colorName } from '../core/aci.ts';
 import { BYLAYER, BYBLOCK, TEXT_FONT } from '../core/entities.ts';
 import { PATTERN_NAMES, PATTERNS } from '../core/patterns.ts';
 import { rad, deg } from '../core/geom.ts';
+import { modKey, keyLabel } from '../app/platform.ts';
 import { icon } from './icons.ts';
 import { h } from './dom.ts';
 import { escapeHtml, layerToggleHtml } from './ribbon.ts';
@@ -335,7 +336,7 @@ export function editTextInPlace(ed: Editor, host: HTMLElement, opts: { initial: 
     ta.value = opts.initial;
     ta.style.font = `${px}px ${TEXT_FONT}`;
     ta.rows = Math.max(1, opts.initial.split('\n').length);
-    const bar = h('div', { class: 'te-bar' }, h('span', {}, opts.multiline ? 'Enter = new line · Ctrl+Enter or click outside = OK · Esc = cancel' : 'Enter = OK · Esc = cancel'));
+    const bar = h('div', { class: 'te-bar' }, h('span', {}, opts.multiline ? keyLabel('Enter = new line · Ctrl+Enter or click outside = OK · Esc = cancel') : 'Enter = OK · Esc = cancel'));
     box.append(bar, ta);
     box.style.left = s.x + 'px';
     box.style.top = Math.max(0, s.y - px * 1.2 - 24) + 'px';
@@ -355,7 +356,7 @@ export function editTextInPlace(ed: Editor, host: HTMLElement, opts: { initial: 
     ta.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') finish(null);
-      else if (e.key === 'Enter' && (!opts.multiline || e.ctrlKey)) { e.preventDefault(); finish(ta.value); }
+      else if (e.key === 'Enter' && (!opts.multiline || modKey(e))) { e.preventDefault(); finish(ta.value); }
     });
     const outside = (e: MouseEvent) => {
       if (box.contains(e.target as Node)) return;

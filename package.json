@@ -1,6 +1,6 @@
 {
   "name": "craftcad",
-  "version": "0.6.0",
+  "version": "0.6.3",
   "description": "Lightweight web-based 2D CAD with AutoCAD-style commands, DXF and DWG support",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -14,7 +14,9 @@
     "serve": "node server/serve.mjs",
     "electron": "npm run build && node scripts/run-electron.mjs",
     "dist:win": "npm run build && electron-builder --win nsis",
-    "dist:dir": "npm run build && electron-builder --win dir"
+    "dist:dir": "npm run build && electron-builder --win dir",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip --arm64 --x64",
+    "dist:mac:dir": "npm run build && electron-builder --mac dir -c.mac.identity=- -c.mac.hardenedRuntime=false"
   },
   "devDependencies": {
     "electron": "^44.5.1",
@@ -58,8 +60,10 @@
       ]
     },
     "mac": {
+      "category": "public.app-category.graphics-design",
       "target": [
-        "dmg"
+        "dmg",
+        "zip"
       ],
       "icon": "build/icon.png",
       "extraResources": [
@@ -70,7 +74,8 @@
             "*.dmg"
           ]
         }
-      ]
+      ],
+      "minimumSystemVersion": "12.0"
     },
     "nsis": {
       "oneClick": false,
@@ -78,6 +83,20 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "shortcutName": "CraftCAD"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "dwg",
+        "name": "DWG Drawing",
+        "description": "AutoCAD Drawing",
+        "role": "Editor"
+      },
+      {
+        "ext": "dxf",
+        "name": "DXF Drawing",
+        "description": "Drawing Exchange Format",
+        "role": "Editor"
+      }
+    ]
   }
 }
