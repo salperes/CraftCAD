@@ -130,9 +130,25 @@ tıklamak yeni pencere açar.
 Kısayollarda Ctrl yerine ⌘ kullanılır (⌘Z, ⇧⌘Z, ⌘C/V, ⌘S, ⌘1…) ve etiketlerde ⌘ görünür. Klavyedeki
 delete tuşu seçili nesneleri siler, ⌘W çizim sekmesini kapatır, Ctrl+Tab ya da ⇧⌘[ / ⇧⌘] (Türkçe Q
 klavyede ⇧⌘Ğ / ⇧⌘Ü) sekmeler arasında geçer. F3, F7–F12 için fn tuşuna basılı tutun ya da durum
-çubuğundaki düğmeleri kullanın. Keychain'de bir Apple imza sertifikası varsa electron-builder onu
-otomatik kullanır; başkalarına dağıtılacak sürüm için Developer ID sertifikası ve notarize gerekir,
-yoksa Gatekeeper uygulamayı açmaz.
+çubuğundaki düğmeleri kullanın.
+
+`dist:mac` çıktıları: `release/CraftCAD-<sürüm>-arm64.dmg` (Apple Silicon), `-x64.dmg` (Intel) ve
+aynı adlarla `-mac.zip`. Keychain'deki Apple imza sertifikası otomatik kullanılır (zaman damgası
+nedeniyle derleme 15–25 dk sürebilir). "Apple Development" sertifikasıyla imzalanan uygulama yalnızca
+bu Mac'te açılır; başkalarına dağıtmak için:
+
+1. Apple Developer hesabında **Developer ID Application** sertifikası oluşturup Keychain'e kurun
+   (`security find-identity -v -p codesigning` listesinde görünmeli).
+2. appleid.apple.com'da uygulamaya özel parola oluşturun.
+3. Derlemeyi notarize ortam değişkenleriyle çalıştırın; electron-builder imzalar, Apple'a gönderir
+   ve onayı dmg'ye ekler:
+
+```bash
+APPLE_ID=<apple-id> APPLE_APP_SPECIFIC_PASSWORD=<parola> APPLE_TEAM_ID=<takım-id> npm run dist:mac
+```
+
+Doğrulama: `spctl -a -vv release/mac-arm64/CraftCAD.app` "accepted, source=Notarized Developer ID"
+demeli. Bu değişkenler yoksa notarize atlanır ve Gatekeeper uygulamayı başka Mac'lerde açmaz.
 
 ODA File Converter kurulum paketleri `vendor/oda/` klasörüne konur (Windows `.msi`, macOS `.dmg`)
 ve kurulum paketine eklenir. ODA kurulu değilse Save As penceresinde "Install bundled ODA File
