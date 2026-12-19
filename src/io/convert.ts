@@ -1,7 +1,6 @@
-// Client for the local conversion API (server/convert.mjs): DWG save and DWG open through
-// ODA File Converter or AutoCAD Core Console running on this machine.
+// Local DWG bridge and optional external DXF version converter.
 
-export interface ConverterStatus { available: boolean; engine: string | null; versions: string[] }
+export interface ConverterStatus { available: boolean; engine: string | null; dxfEngine?: string | null; versions: string[] }
 
 let status: Promise<ConverterStatus> | null = null;
 
@@ -15,7 +14,7 @@ export function converterStatus(refresh = false): Promise<ConverterStatus> {
   return status;
 }
 
-export async function serverConvert(bytes: Uint8Array, from: 'dwg' | 'dxf', to: 'dwg' | 'dxf', version = 'ACAD2018'): Promise<Uint8Array> {
+export async function serverConvert(bytes: Uint8Array, from: 'dwg' | 'dxf', to: 'dwg' | 'dxf', version = 'ACAD2018', onWarning?: (message: string) => void): Promise<Uint8Array> {
   const r = await fetch(`api/convert?from=${from}&to=${to}&version=${encodeURIComponent(version)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
@@ -26,11 +25,17 @@ export async function serverConvert(bytes: Uint8Array, from: 'dwg' | 'dxf', to: 
     try { msg = ((await r.json()) as { error?: string }).error ?? msg; } catch { /* not JSON */ }
     throw new Error(msg);
   }
+  const warning = r.headers.get('X-CraftCAD-Warning');
+  if (warning) onWarning?.(decodeURIComponent(warning));
   return new Uint8Array(await r.arrayBuffer());
 }
 
 /** Save formats in the order AutoCAD lists them. */
 export interface SaveFormat { id: string; label: string; ext: 'dwg' | 'dxf'; version: string; native?: boolean }
+
+export function saveEngine(f: SaveFormat, st: ConverterStatus): string | null {
+  return f.ext === 'dxf' && st.dxfEngine !== undefined ? st.dxfEngine : st.engine;
+}
 
 export const SAVE_FORMATS: SaveFormat[] = [
   { id: 'dwg2018', label: 'AutoCAD 2018 Drawing (*.dwg)', ext: 'dwg', version: 'ACAD2018' },

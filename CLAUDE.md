@@ -2,7 +2,7 @@
 
 Web-based 2D CAD with AutoCAD-style commands, DXF read/write and DWG read/write (via a local converter).
 
-**Mevcut Versiyon:** 0.6.3 (Rev. ID 23)
+**Mevcut Versiyon:** 0.6.4 (Rev. ID 24)
 
 ## Versioning and changelog
 
@@ -35,7 +35,8 @@ UI checks: `test/ui-shot.mjs`, `test/perf.mjs`, `test/otrack.mjs`, `test/gridsna
 - `src/app/` editor (prompts, snapping, OTRACK, grips), commands, preferences
 - `src/view/` Canvas 2D renderer and WebGL layer
 - `src/ui/` ribbon, command line, dialogs, palettes, contextual tabs
-- `server/` local DWG conversion (ODA File Converter / AutoCAD Core Console) and production server
+- `native/dwg/` Rust DWG bridge (craft-dwg), built with npm run build:dwg and bundled on Windows
+- `server/` local conversion (Rust, optional ODA / AutoCAD Core Console) and production server
 - `electron/` desktop app main process and preload bridge; `vendor/oda/` ODA installers (git-ignored, bundled into the installer)
 
 `test/fixtures/` holds local sample drawings (Autodesk samples, user files) and is git-ignored.

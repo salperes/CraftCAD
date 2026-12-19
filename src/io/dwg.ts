@@ -41,7 +41,7 @@ export async function openDwg(doc: Drawing, bytes: Uint8Array, fileName: string)
 
 export interface OpenResult extends LoadResult { via: string }
 
-/** DWG: the local converter (ODA / AutoCAD) when available, otherwise LibreDWG in the browser. */
+/** Prefer the local bridge, with LibreDWG in the browser as a fallback. */
 export async function openFile(doc: Drawing, file: File, onStatus?: (s: string) => void): Promise<OpenResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 6));
@@ -50,8 +50,11 @@ export async function openFile(doc: Drawing, file: File, onStatus?: (s: string) 
   if (st.available) {
     try {
       onStatus?.(`Converting DWG with ${st.engine}…`);
-      const dxf = await serverConvert(bytes, 'dwg', 'dxf', 'ACAD2018');
-      return { ...loadDxfData(doc, readDxf(dxf), file.name), via: st.engine ?? 'converter' };
+      const notes: string[] = [];
+      const dxf = await serverConvert(bytes, 'dwg', 'dxf', 'ACAD2018', note => notes.push(note));
+      const data = readDxf(dxf);
+      data.warnings.push(...notes);
+      return { ...loadDxfData(doc, data, file.name), via: st.engine ?? 'converter' };
     } catch (e) {
       onStatus?.(`${st.engine} failed (${(e as Error).message}); falling back to LibreDWG…`);
     }

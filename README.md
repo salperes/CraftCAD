@@ -1,13 +1,14 @@
 # CraftCAD
 
 AutoCAD komutları, kısayolları ve çalışma hissiyle web tabanlı, hafif bir 2B CAD uygulaması.
-DXF okur ve yazar (AutoCAD R2000 / AC1015), DWG okur (LibreDWG veya yerel dönüştürücü) ve yerel
-ODA File Converter / AutoCAD ile DWG 2000–2018 kaydeder.
+DXF okur ve yazar (AutoCAD R2000 / AC1015). Windows paketine dahil Rust modülü
+DWG dosyalarını açar ve 2000–2018 sürümlerinde kaydeder.
 
 ## Çalıştırma
 
 ```bash
 npm install
+npm run build:dwg  # yerel DWG desteği (Windows paketlemesinde otomatik çalışır)
 npm run dev        # http://localhost:5173
 npm run build      # dist/ klasörüne derle
 npm run serve      # dist/ + DWG dönüştürme API'si, http://localhost:8080
@@ -15,6 +16,8 @@ npm test           # geometri, düzenleme algoritmaları ve DXF gidiş-dönüş 
 ```
 
 Node.js 22.19+ veya 24.11+ gerekir.
+DWG modülünü kaynak koddan derlemek için Rust 1.95+ ve Windows'ta MSVC C++ araçları ile
+Windows SDK gerekir. Windows kurulum paketini kullananlar bu araçları yüklemez.
 
 ## Neler var
 
@@ -134,19 +137,26 @@ klavyede ⇧⌘Ğ / ⇧⌘Ü) sekmeler arasında geçer. F3, F7–F12 için fn t
 otomatik kullanır; başkalarına dağıtılacak sürüm için Developer ID sertifikası ve notarize gerekir,
 yoksa Gatekeeper uygulamayı açmaz.
 
-ODA File Converter kurulum paketleri `vendor/oda/` klasörüne konur (Windows `.msi`, macOS `.dmg`)
-ve kurulum paketine eklenir. ODA kurulu değilse Save As penceresinde "Install bundled ODA File
-Converter…" düğmesi çıkar. `vendor/` klasörü ODA lisansı nedeniyle git'e eklenmez; paketi
+macOS için isteğe bağlı ODA File Converter kurulum paketi `vendor/oda/` klasörüne konur (`.dmg`).
+`vendor/` klasörü git'e eklenmez. Paketi
 başkalarına dağıtmadan önce ODA lisans koşullarını kontrol edin. Kurulum dosyası imzasız olduğu
 için Windows SmartScreen ilk açılışta uyarı gösterebilir.
 
-## DWG kaydetme
+## DWG açma ve kaydetme
 
-DWG, bilgisayardaki bir dönüştürücüyle yazılır. CraftCAD kendi R2000 DXF'ini üretir; yerel sunucu
-bunu dönüştürücüye verip seçilen sürümde DWG (2018, 2013, 2010, 2007, 2004, 2000) ya da 2018 DXF
-olarak geri alır. Save As penceresinde dosya türü seçilir; QSAVE aynı biçimde kaydeder.
+Windows paketinde `resources/craftcad-dwg.exe` yer alır. Ayrı bir ODA veya AutoCAD kurulumu
+gerekmez. [CADCraft](https://github.com/storytold/cadcraft) ile aynı
+[craft-dwg](https://github.com/storytold/craft-libs/tree/85856141f16244b6487273426b6b72973bc1225c/crates/dwg)
+kütüphanesini kullanan yardımcı işlem, DWG ve DXF arasında yerel dönüşüm yapar.
+DWG 2000, 2004, 2007, 2010, 2013 ve 2018 kaydedilebilir. Sürümü seçmek için `-SAVEAS` kullanın.
+DXF 2000 doğrudan yazılır. DXF 2018 dışa aktarımı için hâlâ ODA veya AutoCAD gerekir.
 
-- **ODA File Converter** (ücretsiz, tercih edilen): https://www.opendesign.com/guestfiles/oda_file_converter
+Dosya içe aktarılırken desteklenmeyen nesneler atlanabilir veya basitleştirilebilir.
+İçe aktarma uyarısı olan yerel DWG'lerde ilk kayıtta `-copy` adı önerilir.
+Özellikle özel nesne ve dinamik blok içeren çizimlerde orijinali saklayın.
+Rust modülü bulunmayan geliştirme ve macOS kurulumlarında önce şu araçlar aranır.
+
+- **ODA File Converter** (ücretsiz): https://www.opendesign.com/guestfiles/oda_file_converter
   adresinden kurun. `C:\Program Files\ODA\ODAFileConverter*` altında otomatik bulunur; başka bir
   yerdeyse `ODA_FILE_CONVERTER` ortam değişkenine exe yolunu verin.
   macOS'ta `/Applications` ya da `~/Applications` altındaki `ODAFileConverter*.app` (adında sürüm
@@ -172,6 +182,12 @@ GPL-3.0-or-later. DWG desteği GPLv3 lisanslı LibreDWG'yi kullandığı için u
 kapsamında dağıtılmalıdır.
 
 ## Testler
+
+- `npm run test:perf` Electron'da 300 bin çizgiyle kaydırma, yakınlaştırma, toplu ekleme ve
+  karma blok çizimini sınar. `renderMs` CPU süresidir, `intervalMs` kare aralığıdır.
+- `npm run build:dwg` ardından `npm run test:dwg` altı DWG sürümünde gidiş-dönüşü sınar.
+  `npm test` ve `npm run build` sonrasında `npx electron test/dwg-ui.mjs` arayüzden açma ve
+  kaydetmeyi bellekte sınar. İsteğe bağlı bir proxy nesneli DWG yolu eklenirse kopya önerisini de denetler.
 
 - `npm test`: Node üzerinde birim ve DXF gidiş-dönüş testleri. `test/fixtures/` klasörüne DXF
   koyarak ya da dosya yolunu argüman olarak vererek çalıştırılır.

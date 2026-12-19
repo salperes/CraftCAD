@@ -13,7 +13,7 @@ import { layerManager, pickAci, chooseFromList, hatchOptions, editTextInPlace, c
 import { saveDxfString } from './io/files.ts';
 import { openFile } from './io/dwg.ts';
 import { portalHost } from './io/portal.ts';
-import { converterStatus, serverConvert, SAVE_FORMATS, type SaveFormat, type ConverterStatus } from './io/convert.ts';
+import { converterStatus, serverConvert, saveEngine, SAVE_FORMATS, type SaveFormat, type ConverterStatus } from './io/convert.ts';
 import { saveAsDialog } from './ui/saveas.ts';
 import { recentList, addRecent, removeRecent, clearRecent, openRecent, type RecentItem, type StoredHandle } from './io/recent.ts';
 import { aboutDialog, APP_VERSION } from './ui/about.ts';
@@ -335,6 +335,8 @@ let currentFormat: SaveFormat | null = null;
 
 interface DocTab {
   doc: Drawing;
+  /** Avoid a silent overwrite after importing a DWG with skipped or approximated objects. */
+  suggestCopy?: boolean;
   fileHandle: FileHandle | null;
   currentFormat: SaveFormat | null;
   portalBound: { readonly: boolean } | null;
@@ -475,6 +477,7 @@ async function loadFile(file: File, handle: FileHandle | null, fromPortal: { rea
     const isDwg = /\.dwg$/i.test(file.name);
     const head = isDwg ? new TextDecoder('latin1').decode(new Uint8Array(await file.slice(0, 6).arrayBuffer())) : '';
     const r = await openFile(ed.doc, file, (m) => cmdline.print(m, 'info'));
+    activeTab.suggestCopy = isDwg && r.warnings.length > 0;
     fileHandle = handle;
     portalBound = fromPortal;
     if (handle) void addRecent({ path: handle.path, handle: handle as unknown as StoredHandle });
@@ -487,6 +490,7 @@ async function loadFile(file: File, handle: FileHandle | null, fromPortal: { rea
     if (lay) ed.setLayout(lay);
     cmdline.print(`${r.entities} objects${ed.doc.layouts.length ? `, ${ed.doc.layouts.length} layouts` : ''}, ${r.layers} layers, ${r.blocks} blocks (${r.version}, via ${r.via}) loaded in ${((performance.now() - t0) / 1000).toFixed(2)} s`, 'info');
     for (const warn of r.warnings) cmdline.print('  ' + warn, 'info');
+    if (activeTab.suggestCopy && !fromPortal) cmdline.print('DWG import warnings. Save will suggest a copy to preserve the original.', 'info');
     if (fromPortal?.readonly) cmdline.print('Read-only: another user is editing this file. Use Save As to keep a copy on your computer.', 'info');
     if (!fromPortal && isDwg && !(await converterStatus()).available) cmdline.print('No DWG converter found: saving will use DXF. Install ODA File Converter to save DWG.', 'info');
   } catch (err) {
@@ -579,11 +583,19 @@ async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
   if (!saveAs && portal && portalBound) { await saveToPortal(); return; }
   const st = await converterStatus();
   let f = (formatId ? SAVE_FORMATS.find((x) => x.id === formatId) : undefined) ?? currentFormat ?? (st.available ? fmt('dwg2018') : fmt('dxf2000'));
+  if (!f.native && f.ext === 'dxf' && !saveEngine(f, st)) {
+    cmdline.print('DXF 2018 export requires ODA File Converter or AutoCAD. Choose DXF 2000 or DWG.', 'error');
+    return;
+  }
   if (!f.native && !st.available) {
     if (!desktop) cmdline.print('DWG saving needs ODA File Converter (or AutoCAD) on this computer; choose a DXF format or install the converter.', 'error');
     saveAs = true;
   }
   let name = ed.doc.fileName.replace(/\.(dwg|dxf)$/i, '') + '.' + f.ext;
+  if (activeTab.suggestCopy) {
+    saveAs = true;
+    name = name.replace(/\.(dwg|dxf)$/i, '-copy.$1');
+  }
   // QSAVE writes silently only to a file handle in the same format; otherwise ask like AutoCAD.
   const silent = !saveAs && fileHandle && fileHandle.name.toLowerCase().endsWith('.' + f.ext);
   let desktopPath: string | null = null;
@@ -605,7 +617,7 @@ async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
     const text = saveDxfString(ed.doc);
     let data: string | Uint8Array = text;
     if (!f.native) {
-      cmdline.print(`Converting to ${f.label.replace(/ \(.*/, '')} with ${st.engine}…`, 'info');
+      cmdline.print(`Converting to ${f.label.replace(/ \(.*/, '')} with ${saveEngine(f, st)}…`, 'info');
       data = await serverConvert(new TextEncoder().encode(text), 'dxf', f.ext, f.version);
     }
     const blob = new Blob([data as BlobPart], { type: 'application/octet-stream' });
@@ -635,6 +647,7 @@ async function saveFile(saveAs: boolean, formatId?: string): Promise<void> {
     }
     if (!silent && fileHandle) void addRecent({ path: fileHandle.path, handle: fileHandle as unknown as StoredHandle });
     ed.doc.fileName = name;
+    activeTab.suggestCopy = false;
     ed.doc.modified = false;
     currentFormat = f;
     portalBound = null;

@@ -1,7 +1,7 @@
 // Browser "Save Drawing As" dialog: file name and file type (DWG versions need the local converter).
 // The desktop app uses the Windows Save dialog instead (main.ts desktopSaveAs).
 
-import { SAVE_FORMATS, type SaveFormat, type ConverterStatus } from '../io/convert.ts';
+import { SAVE_FORMATS, saveEngine, type SaveFormat, type ConverterStatus } from '../io/convert.ts';
 import { h } from './dom.ts';
 
 export function saveAsDialog(name: string, current: SaveFormat, st: ConverterStatus): Promise<{ name: string; fmt: SaveFormat } | null> {
@@ -21,7 +21,7 @@ export function saveAsDialog(name: string, current: SaveFormat, st: ConverterSta
     const nameIn = h('input', { class: 'inp', value: base }) as HTMLInputElement;
     const type = h('select', { class: 'inp' }) as HTMLSelectElement;
     for (const f of SAVE_FORMATS) {
-      const usable = f.native || st.available;
+      const usable = f.native || !!saveEngine(f, st);
       type.append(h('option', { value: f.id, selected: f.id === (usable ? current.id : 'dxf2000'), disabled: !usable }, f.label + (usable ? '' : '  — needs converter')));
     }
     const note = h('div', { class: 'ds-note' });
@@ -31,7 +31,7 @@ export function saveAsDialog(name: string, current: SaveFormat, st: ConverterSta
       ext.textContent = '.' + f.ext;
       note.textContent = f.native
         ? 'Written directly by CraftCAD.'
-        : st.available ? `Converted locally with ${st.engine}.`
+        : st.available ? `Converted locally with ${saveEngine(f, st)}.`
         : 'DWG needs ODA File Converter (free, opendesign.com) on this computer, with CraftCAD started by "npm run dev" or "npm run serve".';
     };
     type.addEventListener('change', sync);

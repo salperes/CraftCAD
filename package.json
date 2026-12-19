@@ -1,6 +1,6 @@
 {
   "name": "craftcad",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Lightweight web-based 2D CAD with AutoCAD-style commands, DXF and DWG support",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -11,10 +11,13 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --no-warnings test/run.ts",
+    "test:perf": "npm run build && electron test/desktop-perf.mjs",
+    "build:dwg": "cargo build --release --locked --manifest-path native/dwg/Cargo.toml && node scripts/dwg-notices.mjs",
+    "test:dwg": "node --experimental-strip-types test/dwg-native.mjs",
     "serve": "node server/serve.mjs",
     "electron": "npm run build && node scripts/run-electron.mjs",
-    "dist:win": "npm run build && electron-builder --win nsis",
-    "dist:dir": "npm run build && electron-builder --win dir",
+    "dist:win": "npm run build:dwg && npm run build && electron-builder --win nsis",
+    "dist:dir": "npm run build:dwg && npm run build && electron-builder --win dir",
     "dist:mac": "npm run build && electron-builder --mac dmg zip --arm64 --x64",
     "dist:mac:dir": "npm run build && electron-builder --mac dir -c.mac.identity=- -c.mac.hardenedRuntime=false"
   },
@@ -50,13 +53,8 @@
       ],
       "icon": "build/icon.png",
       "extraResources": [
-        {
-          "from": "vendor/oda",
-          "to": "oda",
-          "filter": [
-            "*.msi"
-          ]
-        }
+        { "from": "native/dwg/target/release/craftcad-dwg.exe", "to": "craftcad-dwg.exe" },
+        { "from": "native/dwg/target/release/NOTICE.txt", "to": "craftcad-dwg-NOTICE.txt" }
       ]
     },
     "mac": {

@@ -1,4 +1,18 @@
 ---------------------------------------------------------
+Rev. ID    : 24
+Version    : 0.6.4
+Rev. Date  : 19.12.2026
+Rev. Time  : 09:46:59
+Rev. Prompt: Windows'ta kaydırma ve yakınlaştırmayı hızlandır, DWG açma ve kaydetme için CADCraft'ı incele.
+
+Rev. Report: (
+- Windows paketi DWG 2000–2018 açma ve kaydetme için Rust ile derlenen craft-dwg modülünü içerir. ODA veya AutoCAD kurulumu gerekmez. DXF 2018 dışa aktarımı harici dönüştürücü kullanmaya devam eder.
+- DWG içe aktarma uyarısı varsa ilk yerel kayıtta kopya adı önerilir.
+- Kaydırma sırasında Canvas yalnızca gerekli nesneleri işler. Düz çizgilerden oluşan çizimlerde yakınlaştırma WebGL tamponunu yeniden oluşturmaz.
+- Toplu işlemlerde değişiklikler nesne kimliğine göre indekslenir. Geri alma sırası korunur.
+- Windows Electron ekran dışı testi, 300 bin düz çizgide medyan kare aralığı 33,3 ms → 16,7 ms. Altı DWG sürümünde gidiş-dönüş ve kısmi içe aktarmada kopya önerisi sınandı.
+)
+---------------------------------------------------------
 Rev. ID    : 23
 Version    : 0.6.3
 Rev. Date  : 10.12.2026

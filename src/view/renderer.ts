@@ -104,6 +104,7 @@ export class Renderer {
   mono = false;
   /** Base line width in device pixels. */
   baseWidth = 1;
+  /** Visible Canvas objects. The GL layer tracks its own geometry in gl.segments. */
   stats = { drawn: 0, ms: 0 };
 
   constructor(main: HTMLCanvasElement, overlay: HTMLCanvasElement) {
@@ -192,7 +193,7 @@ export class Renderer {
     const gl = this.gl!;
     const ratio = gl.builtScale ? scale / gl.builtScale : 0;
     const b = this.glBuilt;
-    const drift = ratio > 4 || ratio < 0.25;
+    const drift = gl.scaleDependent && (ratio > 4 || ratio < 0.25);
     const settling = performance.now() - this.navAt < NAV_SETTLE_MS && ratio < 64 && ratio > 1 / 64;
     if (this.glDirty || (drift && !settling) || b.ents !== ents || b.dark !== this.darkBg || b.mono !== this.mono) {
       this.ltCache.clear();
@@ -346,12 +347,12 @@ export class Renderer {
     const flush = () => {
       if (batch !== null) { ctx.stroke(); batch = null; }
     };
-    for (const e of ents.values()) {
-      if (!doc.isVisible(e)) continue;
+    // The GL build already classified the whole model. Do not scan it again on every pan.
+    for (const e of useGL ? this.gl!.canvasEntities : ents.values()) {
+      if (!useGL && !doc.isVisible(e)) continue;
       const b = doc.box(e);
       if (boxValid(b) && !boxIntersects(b, vis)) continue;
       drawn++;
-      if (useGL && GL_TYPES.has(e.type) && !this.needs2D(e, undefined, doc)) continue;
       // Sub-pixel entities: draw as a dot.
       if (boxValid(b) && b.maxX - b.minX < px && b.maxY - b.minY < px && e.type !== 'text' && e.type !== 'mtext') {
         const s = this.resolveStyle(e, doc, st);
@@ -361,6 +362,7 @@ export class Renderer {
         ctx.fillRect(b.minX, b.minY, px, px);
         continue;
       }
+      if (useGL && e.type === 'insert' && this.gl!.glOnlyInserts.has(e)) continue;
       if (BATCHABLE.has(e.type) && !(e.type === 'polyline' && e.width && e.width > px)) {
         const s = this.resolveStyle(e, doc, st);
         if (!s) continue;

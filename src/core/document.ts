@@ -65,6 +65,8 @@ interface Change {
 interface Txn {
   name: string;
   changes: Change[];
+  /** Only needed during recording. Keep the ordered array for undo/redo. */
+  byId?: Map<number, Change>;
   layersBefore?: Map<string, Layer>;
   layersAfter?: Map<string, Layer>;
   blocksBefore?: Map<string, BlockDef>;
@@ -370,6 +372,7 @@ export class Drawing implements DocCtx {
     const t = this.txn;
     this.txn = null;
     if (!t) return;
+    delete t.byId;
     if (t.changes.length || t.layersBefore || t.blocksBefore || t.currentLayerBefore !== undefined) {
       if (t.layersBefore) t.layersAfter = cloneLayers(this.layers);
       if (t.blocksBefore) t.blocksAfter = new Map(this.blocks);
@@ -399,9 +402,14 @@ export class Drawing implements DocCtx {
 
   private record(id: number, before: Entity | undefined, after: Entity | undefined): void {
     const t = this.ensureTxn();
-    const existing = t.changes.find((c) => c.id === id);
+    const index = t.byId ??= new Map<number, Change>();
+    const existing = index.get(id);
     if (existing) existing.after = after;
-    else t.changes.push({ id, before, after });
+    else {
+      const change = { id, before, after };
+      index.set(id, change);
+      t.changes.push(change);
+    }
   }
 
   /** Snapshot layer table into the transaction before mutating it. */

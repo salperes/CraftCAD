@@ -276,6 +276,26 @@ console.log('\nclipboard between drawings');
   ok(src.blocks.size === 3 && again.every((e) => e.type !== 'dimension' || e.block === '*D1'), 'paste into the source drawing reuses its blocks');
 }
 
+console.log('\nbulk edits');
+{
+  const doc = new Drawing();
+  const old = doc.loadEntity({ type: 'point', p: { x: 0, y: 0 } });
+  doc.begin('batch');
+  doc.update({ ...old, color: 2 });
+  for (let i = 0; i < 10000; i++) doc.add({ type: 'point', p: { x: i, y: 1 } });
+  doc.update({ ...old, color: 3 });
+  doc.remove(old.id + 1);
+  doc.commit();
+  doc.undo();
+  ok(doc.entities.size === 1 && doc.get(old.id) === old, 'batch undo restores the first state of each entity');
+  doc.redo();
+  ok(doc.entities.size === 10000 && !doc.get(old.id + 1) && doc.get(old.id)?.color === 3, 'batch redo keeps only final states');
+  doc.begin('cancel');
+  doc.remove(old.id);
+  doc.abort();
+  ok(doc.get(old.id)?.color === 3, 'aborting a later edit uses its own snapshot');
+}
+
 console.log('\nspatial index and picking');
 {
   const doc = new Drawing();

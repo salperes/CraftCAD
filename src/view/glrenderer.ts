@@ -46,6 +46,11 @@ export class GLLayer {
   private origin: Vec = { x: 0, y: 0 };
   /** View scale the tessellation was built for; rebuilt when zoom drifts far from it. */
   builtScale = 0;
+  /** Top-level objects left for Canvas, in drawing order. Rebuilt with the buffers. */
+  readonly canvasEntities: Entity[] = [];
+  /** Only the subpixel dot, if any, remains for these block references. */
+  glOnlyInserts = new WeakSet<Entity>();
+  scaleDependent = false;
   dpr = 1;
   segments = 0;
 
@@ -94,6 +99,9 @@ export class GLLayer {
 
   /** Tessellates all GL-drawable geometry for the given zoom level. */
   build(doc: Drawing, ents: Map<number, Entity>, scale: number, style: GLStyle): void {
+    this.canvasEntities.length = 0;
+    this.glOnlyInserts = new WeakSet();
+    this.scaleDependent = false;
     const ext = doc.extents(ents);
     this.origin = ext.minX <= ext.maxX ? { x: (ext.minX + ext.maxX) / 2, y: (ext.minY + ext.maxY) / 2 } : { x: 0, y: 0 };
     const ox = this.origin.x, oy = this.origin.y;
@@ -123,24 +131,29 @@ export class GLLayer {
       if (closed && pts.length > 2) seg(pts[pts.length - 1], pts[0]);
     };
 
-    const emit = (e: Entity, inherit: Inherit | undefined, mat: Mat | null, depth: number, localTol: number) => {
+    // True when this object or any of its descendants also requires Canvas drawing.
+    const emit = (e: Entity, inherit: Inherit | undefined, mat: Mat | null, depth: number, localTol: number): boolean => {
       if (e.type === 'insert') {
-        if (depth > 10) return;
+        if (depth > 10) return true;
         const blk = doc.blocks.get(e.name);
-        if (!blk) return;
+        if (!blk) return true;
+        let canvas = e.attribs.length > 0;
         const inh: Inherit = inherit ? inheritFromInsert(e, inherit) : e;
         forEachInsertInstance(e, blk, (im) => {
           const full = mat ? mul(mat, im) : im;
           const sf = mxScaleFactor(full) || 1;
-          for (const be of blk.entities) emit(be, inh, full, depth + 1, tol / sf);
+          for (const be of blk.entities) {
+            if (emit(be, inh, full, depth + 1, tol / sf)) canvas = true;
+          }
         });
-        return;
+        return canvas;
       }
-      if (!GL_TYPES.has(e.type) || style.needs2D(e, inherit)) return;
+      if (!GL_TYPES.has(e.type) || style.needs2D(e, inherit)) return true;
       const c = style.color(e, inherit);
-      if (!c) return;
+      if (!c) return false;
       [r, g, b] = c;
       m = mat;
+      if (e.type !== 'line' && e.type !== 'polyline') this.scaleDependent = true;
       switch (e.type) {
         case 'line': seg(e.p1, e.p2); break;
         case 'circle': strip(flattenArc(e.c, e.r, 0, TAU, localTol, true)); break;
@@ -152,7 +165,10 @@ export class GLLayer {
           for (let i = 0; i < segs; i++) {
             const a = e.pts[i], bb = e.pts[(i + 1) % k], bu = e.bulges[i] || 0;
             if (Math.abs(bu) < 1e-12) seg(a, bb);
-            else strip([a, ...flattenBulge(a, bb, bu, localTol)]);
+            else {
+              this.scaleDependent = true;
+              strip([a, ...flattenBulge(a, bb, bu, localTol)]);
+            }
           }
           break;
         }
@@ -160,11 +176,14 @@ export class GLLayer {
         case 'spline': strip(flattenSpline(e, localTol), e.closed); break;
       }
       m = null;
+      return false;
     };
 
     for (const e of ents.values()) {
       if (!doc.isVisible(e)) continue;
-      emit(e, undefined, null, 0, tol);
+      const canvas = emit(e, undefined, null, 0, tol);
+      if (canvas || e.type === 'insert') this.canvasEntities.push(e);
+      if (!canvas && e.type === 'insert') this.glOnlyInserts.add(e);
     }
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);

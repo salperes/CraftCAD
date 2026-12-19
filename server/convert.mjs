@@ -1,4 +1,4 @@
-// Local DWG/DXF conversion through ODA File Converter (preferred) or AutoCAD Core Console.
+// Prefer the bundled Rust DWG bridge. External converters remain optional for DXF upgrades.
 // Used by the Vite dev/preview middleware and by server/serve.mjs.
 
 import { spawn } from 'node:child_process';
@@ -7,12 +7,22 @@ import { mkdtemp, writeFile, readFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** Read per request so /api/health follows version bumps without a server restart. */
 const appVersion = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 /** DWG/DXF versions offered in the UI (ODA names); AutoCAD Core Console uses the year. */
 export const VERSIONS = ['ACAD2018', 'ACAD2013', 'ACAD2010', 'ACAD2007', 'ACAD2004', 'ACAD2000'];
+const DWG_CODES = { ACAD2018: 'AC1032', ACAD2013: 'AC1027', ACAD2010: 'AC1024', ACAD2007: 'AC1021', ACAD2004: 'AC1018', ACAD2000: 'AC1015' };
+
+function findNative() {
+  const name = process.platform === 'win32' ? 'craftcad-dwg.exe' : 'craftcad-dwg';
+  const path = process.resourcesPath && !process.defaultApp
+    ? join(process.resourcesPath, name)
+    : fileURLToPath(new URL('../native/dwg/target/release/' + name, import.meta.url));
+  return existsSync(path) ? path : null;
+}
 
 function newestIn(dir, match, exe) {
   if (!existsSync(dir)) return null;
@@ -79,13 +89,16 @@ let cached = null;
 /** Detects available converters (cached; pass refresh=true to rescan). */
 export function converterInfo(refresh = false) {
   if (cached && !refresh) return cached;
+  const native = findNative();
   const oda = findOda();
   const accore = findAccore();
+  const external = oda ? { engine: 'ODA File Converter', path: oda, kind: 'oda' }
+    : accore ? { engine: 'AutoCAD Core Console', path: accore, kind: 'accore' } : null;
   cached = {
-    available: !!(oda || accore),
-    engine: oda ? 'ODA File Converter' : accore ? 'AutoCAD Core Console' : null,
-    path: oda ?? accore ?? null,
-    kind: oda ? 'oda' : accore ? 'accore' : null,
+    available: !!(native || external),
+    ...(native ? { engine: 'CraftCAD DWG (Rust)', path: native, kind: 'native' }
+      : external ?? { engine: null, path: null, kind: null }),
+    external,
     versions: VERSIONS,
   };
   return cached;
@@ -107,9 +120,12 @@ function run(exe, args, opts = {}) {
  * Converts a drawing. from/to are 'dwg' | 'dxf'; version is one of VERSIONS.
  * Returns the converted file bytes.
  */
-export async function convert(input, from, to, version = 'ACAD2018') {
-  const info = converterInfo();
-  if (!info.available) throw new Error('No DWG converter found. Install ODA File Converter (free) or set ODA_FILE_CONVERTER.');
+export async function convert(input, from, to, version = 'ACAD2018', onWarning = () => {}) {
+  const status = converterInfo();
+  if (!status.available) throw new Error('No DWG converter found. Build the Rust bridge or install ODA File Converter.');
+  if (!['dwg', 'dxf'].includes(from) || !['dwg', 'dxf'].includes(to)) throw new Error('Invalid drawing format.');
+  const info = from === to ? status.external : status;
+  if (!info) throw new Error('Changing versions within one format needs ODA File Converter or AutoCAD.');
   if (!VERSIONS.includes(version)) throw new Error(`Unsupported version ${version}.`);
   const dir = await mkdtemp(join(tmpdir(), 'craftcad-'));
   try {
@@ -117,6 +133,16 @@ export async function convert(input, from, to, version = 'ACAD2018') {
     await Promise.all([mkdirp(inDir), mkdirp(outDir)]);
     const inFile = join(inDir, `drawing.${from}`);
     await writeFile(inFile, input);
+    if (info.kind === 'native') {
+      const output = join(outDir, 'drawing.' + to);
+      const mode = to === 'dwg' ? DWG_CODES[version] : 'DXF';
+      const { code, out } = await run(info.path, [mode, inFile, output]);
+      if (code !== 0) throw new Error(out.trim().slice(-600) || 'CraftCAD DWG conversion failed.');
+      if (out.trim()) onWarning(out.trim().slice(0, 800));
+      const data = await readFile(output);
+      if (!data.length) throw new Error('Empty conversion result.');
+      return data;
+    }
     if (info.kind === 'oda') {
       // ODAFileConverter <in dir> <out dir> <version> <DWG|DXF> <recurse> <audit> [filter]
       const r = await run(info.path, [inDir, outDir, version, to.toUpperCase(), '0', '1', `*.${from.toUpperCase()}`]);
@@ -168,7 +194,7 @@ export async function convertMiddleware(req, res, next) {
     }
     if (url.pathname === '/api/convert/status') {
       const i = converterInfo(url.searchParams.has('refresh'));
-      return send(200, JSON.stringify({ available: i.available, engine: i.engine, versions: i.versions }));
+      return send(200, JSON.stringify({ available: i.available, engine: i.engine, dxfEngine: i.external?.engine ?? null, versions: i.versions }));
     }
     if (req.method !== 'POST') return send(405, JSON.stringify({ error: 'POST required' }));
     const from = url.searchParams.get('from'), to = url.searchParams.get('to');
@@ -181,7 +207,8 @@ export async function convertMiddleware(req, res, next) {
       if (size > MAX_BYTES) return send(413, JSON.stringify({ error: 'File too large' }));
       chunks.push(c);
     }
-    const out = await convert(Buffer.concat(chunks), from, to, version);
+    const out = await convert(Buffer.concat(chunks), from, to, version,
+      (note) => res.setHeader('X-CraftCAD-Warning', encodeURIComponent(note.toWellFormed())));
     return send(200, out, 'application/octet-stream');
   } catch (e) {
     return send(500, JSON.stringify({ error: e.message ?? String(e) }));
