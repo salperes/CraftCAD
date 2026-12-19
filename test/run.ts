@@ -325,6 +325,15 @@ console.log('\nspatial index and picking');
   doc.blocks.set('B', { name: 'B', base: { x: 0, y: 0 }, entities: [{ id: 999001, type: 'line', layer: '0', color: 256, ltype: 'ByLayer', p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 } }] });
   const ins = doc.add({ type: 'insert', name: 'B', p: { x: 500, y: 500 }, sx: 3, sy: 3, rot: Math.PI / 2, attribs: [] });
   ok(entHit(ins, { x: 500.2, y: 515 }, 0.5, doc) && !entHit(ins, { x: 505, y: 515 }, 0.5, doc), 'hit test inside a scaled, rotated block reference');
+  const child = doc.blocks.get('B')!.entities[0] as LineEnt;
+  doc.blocks.get('B')!.entities.push({ ...child, id: 999002, p1: { x: 30, y: 0 }, p2: { x: 40, y: 0 } });
+  const aperture = { minX: 499, minY: 514, maxX: 501, maxY: 516 };
+  const nearPrims = entPrims(ins, doc, 0.1, 0, aperture);
+  ok(nearPrims.length === 1 && near(G.distToPrim({ x: 500, y: 515 }, nearPrims[0]), 0), 'snap aperture excludes distant objects inside a rotated block');
+  ok(entPrims(ins, doc).length === 2, 'unrestricted block expansion retains all objects');
+  const reflected = { ...ins, sx: -3, sy: 2, cols: 2, colSpacing: 60 } as Entity;
+  const repeated = entPrims(reflected, doc, 0.1, 0, { ...aperture, minY: 544, maxY: 546 });
+  ok(repeated.length === 1 && near(G.distToPrim({ x: 500, y: 545 }, repeated[0]), 0), 'snap aperture follows reflected array instances');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

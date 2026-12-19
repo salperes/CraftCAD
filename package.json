@@ -1,6 +1,6 @@
 {
   "name": "craftcad",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "Lightweight web-based 2D CAD with AutoCAD-style commands, DXF and DWG support",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --no-warnings test/run.ts",
     "test:perf": "npm run build && electron test/desktop-perf.mjs",
+    "test:copy": "npm run build && electron test/copy-perf.mjs",
     "build:dwg": "cargo build --release --locked --manifest-path native/dwg/Cargo.toml && node scripts/dwg-notices.mjs",
     "test:dwg": "node --experimental-strip-types test/dwg-native.mjs",
     "serve": "node server/serve.mjs",

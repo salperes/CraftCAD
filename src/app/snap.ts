@@ -52,7 +52,7 @@ export function findSnap(
 
   const nearPrims: Prim[] = [];
   for (const e of cands) {
-    const prims = entPrims(e, doc, aperture * 0.2);
+    const prims = entPrims(e, doc, aperture * 0.2, 0, box);
     const near = prims.filter((pr) => dist(closestOnPrim(cursor, pr), cursor) <= aperture);
     if (near.length) for (const pr of near) nearPrims.push(pr);
 

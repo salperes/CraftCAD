@@ -200,11 +200,13 @@ export async function PASTECLIP(ed: Editor): Promise<void> {
   const cb = ed.clipboard;
   if (!cb) { ed.print('Clipboard is empty.'); return; }
   // Layers and blocks from another drawing come first, so the preview shows inserts.
-  const ents = importClip(ed.doc, cb);
-  const mk = (p: Vec) => ents.map((e) => stripId(entTransform({ ...e, id: -1 } as Entity, mxTranslate(p.x - cb.base.x, p.y - cb.base.y))));
-  const p = await ed.point('Specify insertion point:', { preview: (q) => mk(q) }).catch((err: unknown) => { ed.doc.abort(); throw err; });
+  const entities = importClip(ed.doc, cb).map((e, i) => ({
+    layer: ed.doc.currentLayer, color: ed.doc.currentColor, ltype: ed.doc.currentLtype, ...e, id: -1 - i,
+  }) as Entity);
+  const p = await ed.point('Specify insertion point:', { translation: { entities, base: cb.base } }).catch((err: unknown) => { ed.doc.abort(); throw err; });
   if (!isPt(p)) { ed.doc.abort(); return; }
-  const ids = mk(p).map((ne) => ed.doc.add(ne).id);
+  const m = mxTranslate(p.x - cb.base.x, p.y - cb.base.y);
+  const ids = entities.map(e => ed.doc.add(stripId(entTransform(e, m))).id);
   ed.selectIds(ids);
 }
 

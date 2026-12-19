@@ -36,6 +36,8 @@ export interface PointOpts {
   /** Direct distance entry along the cursor direction from base (default true when base set). */
   directDistance?: boolean;
   preview?: (p: Vec) => NewEntity[];
+  /** A rigid translation can reuse the original geometry for every pointer position. */
+  translation?: { entities: Entity[]; base: Vec; copies?: number };
   rubber?: boolean;
   defaultValue?: string;
 }
@@ -213,6 +215,7 @@ export class Editor {
       if (doc !== this.doc) return; // a drawing in another tab
       this.needsRender = true;
       this.renderer.glDirty = true;
+      this.renderer.invalidateTransient();
       // A new or loaded drawing starts on the Model tab.
       if (kind === 'all' && this.activeVp !== null && this.doc.live !== 'model') this.activeVp = null;
       if (kind === 'all' && !this.doc.layout) this.activeVp = null;
@@ -640,7 +643,7 @@ export class Editor {
         return Promise.resolve(pf);
       }
     }
-    this.pending.clear();
+    this.pending = new Set();
     return new Promise((resolve, reject) => {
       this.setPrompt({
         kind: 'select', msg, single: !!opts.single, remove: false, crossingOnly: opts.crossingOnly,
@@ -841,6 +844,7 @@ export class Editor {
     let hover: Entity | null = null;
     if (this.hoverId !== null && (!p || p.kind === 'select' || p.kind === 'entity')) hover = this.doc.get(this.hoverId) ?? null;
     const base = p?.kind === 'point' ? p.o.base : undefined;
+    const drag = p?.kind === 'point' ? p.o.translation : undefined;
     return {
       cursor: this.cursorScreen && this.gridSnapped ? this.view.toScreen(this.cursorPt) : this.cursorScreen,
       cursorMode: mode,
@@ -850,6 +854,7 @@ export class Editor {
       trackLabel: p?.kind === 'point' ? this.trackLabel : null,
       window: this.win ? { a: this.win.a, b: this.win.b, crossing: this.win.b.x < this.win.a.x || !!(p?.kind === 'select' && p.crossingOnly) } : null,
       preview: this.preview,
+      translation: drag && { entities: drag.entities, delta: sub(this.cursorPt, drag.base), copies: drag.copies ?? 1 },
       rubber: base && p?.kind === 'point' && p.o.rubber ? { from: base, to: this.cursorPt } : null,
       grips,
       hover,
@@ -908,7 +913,7 @@ export class Editor {
         console.error(err);
         this.preview = [];
       }
-    } else if (p?.kind !== 'point') this.preview = [];
+    } else if (p?.kind !== 'point' || p.o.translation) this.preview = [];
     this.ui.onCursor(pt);
     this.redrawOverlay();
   }
@@ -1025,7 +1030,7 @@ export class Editor {
       if (!entHit(e, w, tol, this.doc)) continue;
       let d = tol;
       if (e.type !== 'hatch' && e.type !== 'text' && e.type !== 'mtext' && e.type !== 'solid') {
-        for (const pr of entPrims(e, this.doc, tol * 0.5)) d = Math.min(d, distToPrim(w, pr));
+        for (const pr of entPrims(e, this.doc, tol * 0.5, 0, box)) d = Math.min(d, distToPrim(w, pr));
       } else d = tol * 0.9;
       if (d <= bestD) { bestD = d; best = e.id; }
     }
@@ -1062,6 +1067,7 @@ export class Editor {
   }
 
   private applyPicked(ids: number[], remove: boolean): void {
+    this.renderer.invalidateTransient();
     const target = this.prompt?.kind === 'select' ? this.pending : this.selection;
     let n = 0;
     for (const id of ids) {

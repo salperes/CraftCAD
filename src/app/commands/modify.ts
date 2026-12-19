@@ -66,7 +66,7 @@ export async function MOVE(ed: Editor): Promise<void> {
   const base = await basePoint(ed);
   if (!base) return;
   const p = await ed.point('Specify second point or <use first point as displacement>:', {
-    base, rubber: true, allowNone: true, preview: (q) => previewTransform(ed, ids, mxTranslate(q.x - base.x, q.y - base.y)),
+    base, rubber: true, allowNone: true, translation: { entities: ids.map(id => ed.doc.get(id)!), base },
   });
   const target = isPt(p) ? p : { x: base.x * 2, y: base.y * 2 };
   applyTransform(ed, ids, mxTranslate(target.x - base.x, target.y - base.y), false);
@@ -78,11 +78,12 @@ export async function COPY(ed: Editor): Promise<void> {
   ed.print('Current settings:  Copy mode = Multiple');
   const base = await basePoint(ed, 'Specify base point or [Displacement/mOde]');
   if (!base) return;
+  const entities = ids.map(id => ed.doc.get(id)!);
   let first = true;
   for (;;) {
     const r = await ed.getPoint(first ? 'Specify second point or [Array] <use first point as displacement>:' : 'Specify second point or [Array/Exit/Undo] <Exit>:', {
       base, rubber: true, allowNone: true, keywords: first ? ['Array'] : ['Array', 'Exit', 'Undo'],
-      preview: (q) => previewTransform(ed, ids, mxTranslate(q.x - base.x, q.y - base.y)),
+      translation: { entities, base },
     });
     if (r.kind === 'none') {
       if (first) applyTransform(ed, ids, mxTranslate(base.x, base.y), true);
@@ -94,7 +95,7 @@ export async function COPY(ed: Editor): Promise<void> {
         const n = await ed.getNumber('Enter number of items to array:', { integer: true, min: 2 });
         const p = await ed.point('Specify second point or [Fit]:', {
           base, rubber: true,
-          preview: (q) => { const out: NewEntity[] = []; for (let i = 1; i < n; i++) out.push(...previewTransform(ed, ids, mxTranslate((q.x - base.x) * i, (q.y - base.y) * i))); return out; },
+          translation: { entities, base, copies: n - 1 },
         });
         if (!isPt(p)) return;
         for (let i = 1; i < n; i++) applyTransform(ed, ids, mxTranslate((p.x - base.x) * i, (p.y - base.y) * i), true);

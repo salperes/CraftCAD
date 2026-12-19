@@ -308,7 +308,9 @@ export async function PASTEBLOCK(ed: Editor): Promise<void> {
   const ents = importClip(ed.doc, cb);
   ed.doc.touchBlocks();
   ed.doc.blocks.set(name, { name, base: cb.base, entities: ents.map((e) => ({ layer: '0', color: BYLAYER, ltype: 'ByLayer', ...e, id: ed.doc.allocId() }) as Entity) });
-  const p = await ed.point('Specify insertion point:', { preview: (q) => [{ type: 'insert', name, p: q, sx: 1, sy: 1, rot: 0, attribs: [] }] }).catch((err: unknown) => { ed.doc.abort(); throw err; });
+  const insert: Entity = { id: -1, layer: ed.doc.currentLayer, color: ed.doc.currentColor, ltype: ed.doc.currentLtype,
+    type: 'insert', name, p: cb.base, sx: 1, sy: 1, rot: 0, attribs: [] };
+  const p = await ed.point('Specify insertion point:', { translation: { entities: [insert], base: cb.base } }).catch((err: unknown) => { ed.doc.abort(); throw err; });
   if (!isPt(p)) { ed.doc.abort(); return; }
   ed.doc.add({ type: 'insert', name, p, sx: 1, sy: 1, rot: 0, attribs: [] });
 }

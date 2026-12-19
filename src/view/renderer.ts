@@ -75,6 +75,7 @@ export interface OverlayState {
   trackLabel: string | null;
   window: { a: Vec; b: Vec; crossing: boolean } | null;
   preview: Entity[];
+  translation?: { entities: Entity[]; delta: Vec; copies: number };
   rubber: { from: Vec; to: Vec } | null;
   grips: { p: Vec; state: 'cold' | 'hover' | 'hot' }[];
   hover: Entity | null;
@@ -85,6 +86,21 @@ const PICKBOX = 5;
 /** Pan/zoom pause after which deferred work (GL re-tessellation, hover) runs. */
 export const NAV_SETTLE_MS = 200;
 const BATCHABLE = new Set(['line', 'circle', 'arc', 'polyline', 'ellipse', 'spline']);
+
+type TransientSource = Set<number> | Entity[];
+function heavyGeometry(e: Entity | undefined): boolean {
+  return !!e && (e.type === 'insert' || e.type === 'hatch' || e.type === 'spline' ||
+    (e.type === 'polyline' && e.pts.length > 1000));
+}
+
+interface TransientImage {
+  source: TransientSource;
+  count: number;
+  canvas: HTMLCanvasElement;
+  cx: number;
+  cy: number;
+  scale: number;
+}
 
 export class Renderer {
   main: HTMLCanvasElement;
@@ -115,6 +131,7 @@ export class Renderer {
   }
 
   resize(w: number, h: number): void {
+    this.invalidateTransient();
     this.dpr = window.devicePixelRatio || 1;
     this.gl?.resize(w, h, this.dpr);
     this.glDirty = true;
@@ -314,19 +331,91 @@ export class Renderer {
       this.setScreen(sctx);
       sctx.clearRect(0, 0, screen.w, screen.h);
     }
-    if (!selection.size) return;
+    if (!selection.size) { this.selectionImage = undefined; return; }
     sctx.save();
     if (clip) { this.setScreen(sctx); sctx.beginPath(); sctx.rect(clip.x, clip.y, clip.w, clip.h); sctx.clip(); }
-    this.setWorld(sctx, v);
-    sctx.lineCap = 'round';
-    sctx.lineJoin = 'round';
-    const px = v.px(1);
-    for (const id of selection) {
-      const e = doc.get(id);
-      if (!e || !doc.isVisible(e)) continue;
-      this.drawEntity(sctx, e, doc, { px, widthPx: 2.2, depth: 0, override: THEME.selection, noDash: true });
-    }
+    this.selectionImage = this.drawTransient(sctx, doc, v, selection, this.selectionImage, 0, 0);
     sctx.restore();
+  }
+
+  private selectionImage?: TransientImage;
+  private dragImage?: TransientImage;
+
+  invalidateTransient(): void {
+    this.selectionImage = this.dragImage = undefined;
+  }
+
+  /** Keep a margin around the viewport so moving the cursor or panning usually costs one blit.
+   *  Cache coordinates are in the original drawing, before applying the displacement. */
+  private drawTransient(ctx: CanvasRenderingContext2D, doc: Drawing, v: Viewport, source: TransientSource,
+    image: TransientImage | undefined, dx: number, dy: number): TransientImage | undefined {
+    const count = source instanceof Set ? source.size : source.length;
+    const cx = v.cx - dx, cy = v.cy - dy;
+    // Bound each temporary surface even on high-DPI monitors. Only the feedback is rasterized.
+    const density = Math.min(this.dpr, Math.sqrt(20_000_000 / (2.25 * v.w * v.h)));
+    const scale = v.scale * density, w = v.w * density, h = v.h * density;
+    const width = Math.ceil(w) + 2 * Math.ceil(w / 4), height = Math.ceil(h) + 2 * Math.ceil(h / 4);
+    const small = count <= 200 && (source instanceof Set
+      ? ![...source].some(id => heavyGeometry(doc.get(id)))
+      : !source.some(heavyGeometry));
+    if (small || !width || !height) {
+      this.setWorld(ctx, v);
+      ctx.translate(dx, dy);
+      this.paintTransient(ctx, doc, source, v.px(1));
+      return;
+    }
+    if (!image || image.source !== source || image.count !== count || image.scale !== scale ||
+        Math.abs(cx - image.cx) * scale > (width - w) / 2 || Math.abs(cy - image.cy) * scale > (height - h) / 2) {
+      const canvas = image?.canvas ?? document.createElement('canvas');
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      const layer = canvas.getContext('2d')!;
+      layer.resetTransform();
+      layer.clearRect(0, 0, width, height);
+      layer.setTransform(scale, 0, 0, -scale, width / 2 - cx * scale, height / 2 + cy * scale);
+      this.paintTransient(layer, doc, source, v.px(1));
+      image = { source, count, canvas, cx, cy, scale };
+    }
+    const ratio = this.dpr / density;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.drawImage(image.canvas, (w - width) / 2 + (image.cx - cx) * scale, (h - height) / 2 + (cy - image.cy) * scale);
+    return image;
+  }
+
+  /** Preserve drawing order, batching adjacent solid lines into bounded paths. */
+  private paintTransient(ctx: CanvasRenderingContext2D, doc: Drawing, source: TransientSource, px: number): void {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const st: DrawState = source instanceof Set
+      ? { px, widthPx: 2.2, depth: 0, override: THEME.selection, noDash: true }
+      : { px, widthPx: 1, depth: 0 };
+    let color = '', lines = 0;
+    const flush = () => { if (lines) ctx.stroke(); lines = 0; };
+    for (const item of source) {
+      const e = typeof item === 'number' ? doc.get(item) : item;
+      if (!e || (st.override && !doc.isVisible(e))) continue;
+      if (e.type === 'line') {
+        const css = st.override ?? (!this.needs2D(e, undefined, doc) ? this.colorOf(e, doc, undefined) : null);
+        if (css) {
+          if (color !== css || lines >= 2048) flush();
+          if (!lines) {
+            ctx.beginPath();
+            ctx.strokeStyle = color = css;
+            ctx.lineWidth = st.widthPx * px;
+            ctx.setLineDash([]);
+          }
+          ctx.moveTo(e.p1.x, e.p1.y);
+          ctx.lineTo(e.p2.x, e.p2.y);
+          lines++;
+          continue;
+        }
+      }
+      flush();
+      this.drawEntity(ctx, e, doc, st);
+    }
+    flush();
   }
 
   /** True while plotting: no sheet decorations, no GL layer. */
@@ -826,6 +915,12 @@ export class Renderer {
       ctx.lineJoin = 'round';
       for (const e of o.preview) this.drawEntity(ctx, e, doc, { px, widthPx: 1, depth: 0 });
     }
+    if (o.translation) {
+      const { entities, delta, copies } = o.translation;
+      for (let i = 1; i <= copies; i++) {
+        this.dragImage = this.drawTransient(ctx, doc, v, entities, this.dragImage, delta.x * i, delta.y * i);
+      }
+    } else this.dragImage = undefined;
 
     if (o.rubber) {
       this.setScreen(ctx);

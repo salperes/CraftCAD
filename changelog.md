@@ -1,4 +1,16 @@
 ---------------------------------------------------------
+Rev. ID    : 25
+Version    : 0.6.5
+Rev. Date  : 19.12.2026
+Rev. Time  : 10:12:13
+Rev. Prompt: Büyük bir çizimin seçilip kopyalanması sırasında FPS çok düşük.
+
+Rev. Report: (
+- Büyük seçimlerin vurgusu ve COPY, MOVE, PASTECLIP, PASTEBLOCK önizlemeleri önbellekten kaydırılır. COPY ve MOVE önizlemesinde 2.000 nesne sınırı kaldırıldı. Yerleştirme özgün vektörlerle yapılır.
+- Nesne yakalama ve seçim için blok içindeki uzak çizgilerin geometrisi yeniden üretilmez. Şerit menü aynı seçimi bir kez okur.
+- Windows Electron testi 50.001 nesnede seçili kaydırma ve yapıştırma önizlemesini, son nesnenin görünürlüğünü, geri almayı ve iptali denetler.
+)
+---------------------------------------------------------
 Rev. ID    : 24
 Version    : 0.6.4
 Rev. Date  : 19.12.2026

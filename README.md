@@ -185,6 +185,9 @@ kapsamında dağıtılmalıdır.
 
 - `npm run test:perf` Electron'da 300 bin çizgiyle kaydırma, yakınlaştırma, toplu ekleme ve
   karma blok çizimini sınar. `renderMs` CPU süresidir, `intervalMs` kare aralığıdır.
+- `npm run test:copy` seçim, kaydırma, COPY ve pano önizlemesini 50 bin çizgi ve bir daireyle
+  sınar. Son nesnenin görünürlüğünü, yerleştirmeyi, geri almayı, iptali ve blok taşımayı denetler.
+  Daha büyük test için `npm run test:copy -- 200000` kullanın.
 - `npm run build:dwg` ardından `npm run test:dwg` altı DWG sürümünde gidiş-dönüşü sınar.
   `npm test` ve `npm run build` sonrasında `npx electron test/dwg-ui.mjs` arayüzden açma ve
   kaydetmeyi bellekte sınar. İsteğe bağlı bir proxy nesneli DWG yolu eklenirse kopya önerisini de denetler.

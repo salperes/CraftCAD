@@ -753,8 +753,7 @@ const ui: EditorUI = {
 function updateContext(): void {
   if (activeTextEditor()) { ribbon.setContext(textEditorContext(ed, (c) => pickAci(c))); return; }
   if (ed.busy === 'HATCH') { ribbon.setContext(hatchContext(ed, 'create', () => ribbon.refreshContext())); return; }
-  const sel = [...ed.selection].map((id) => ed.doc.get(id));
-  if (!ed.busy && sel.length && sel.every((e) => e?.type === 'hatch')) {
+  if (!ed.busy && ed.selection.size && onlyHatchesSelected()) {
     const ctx = hatchContext(ed, 'edit', () => ribbon.refreshContext());
     ribbon.setContext(ctx);
     ribbon.refreshContext();
@@ -763,6 +762,10 @@ function updateContext(): void {
   if (ed.blockEdit) { ribbon.setContext(blockEditorContext(ed)); return; }
   if (ed.doc.layout) { ribbon.setContext(layoutContext(ed, () => { const l = ed.doc.layout; if (l) void pageSetupDialog(ed, l); })); ribbon.refreshContext(); return; }
   ribbon.setContext(null);
+}
+function onlyHatchesSelected(): boolean {
+  for (const id of ed.selection) if (ed.doc.get(id)?.type !== 'hatch') return false;
+  return true;
 }
 ed.ui = ui;
 

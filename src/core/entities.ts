@@ -616,8 +616,20 @@ export function polylineSegPrims(e: Pick<PolylineEnt, 'pts' | 'bulges' | 'closed
   return out;
 }
 
-/** Decomposes an entity into segments/arcs in world space. */
-export function entPrims(e: Entity, ctx: DocCtx, maxErr = 0.01, depth = 0): Prim[] {
+/** For cursor queries, reject distant block children before allocating transformed primitives.
+ *  Only use exact bounds. A hatch's bulges, for example, may extend beyond its vertex box. */
+function outsideAperture(e: Entity, q: Box, ctx: DocCtx, depth: number): boolean {
+  if (e.type === 'line') {
+    const a = e.p1, b = e.p2;
+    return (a.x < q.minX && b.x < q.minX) || (a.x > q.maxX && b.x > q.maxX) ||
+      (a.y < q.minY && b.y < q.minY) || (a.y > q.maxY && b.y > q.maxY);
+  }
+  if (e.type === 'insert' || e.type === 'hatch' || e.type === 'spline' || e.type === 'ellipse' || e.type === 'dimension') return false;
+  return !boxIntersects(childBox(e, ctx, depth), q);
+}
+
+/** Decomposes an entity into segments/arcs. Optional aperture limits block expansion for picking. */
+export function entPrims(e: Entity, ctx: DocCtx, maxErr = 0.01, depth = 0, aperture?: Box): Prim[] {
   const out: Prim[] = [];
   switch (e.type) {
     case 'line': out.push(seg(e.p1, e.p2)); break;
@@ -648,7 +660,11 @@ export function entPrims(e: Entity, ctx: DocCtx, maxErr = 0.01, depth = 0): Prim
       const blk = ctx.blocks.get(e.name);
       if (blk && depth < MAX_BLOCK_DEPTH) {
         forEachInsertInstance(e, blk, (m) => {
-          for (const be of blk.entities) for (const pr of entPrims(be, ctx, maxErr, depth + 1)) primTransform(pr, m, out, maxErr);
+          const local = aperture && Math.abs(mxDet(m)) > 1e-15 ? boxTransform(aperture, mxInvert(m)) : undefined;
+          for (const be of blk.entities) {
+            if (local && outsideAperture(be, local, ctx, depth + 1)) continue;
+            for (const pr of entPrims(be, ctx, maxErr, depth + 1, local)) primTransform(pr, m, out, maxErr);
+          }
         });
       }
       for (const a of e.attribs) out.push(...entPrims(a, ctx, maxErr, depth + 1));

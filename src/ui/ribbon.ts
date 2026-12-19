@@ -161,7 +161,7 @@ export class Ribbon {
   private body: HTMLElement;
   private tabsEl: HTMLElement;
   private ed: Editor;
-  private refreshers: (() => void)[] = [];
+  private refreshers: ((selection: Entity[]) => void)[] = [];
   /** Last-used variant per split button (keyed by its default command). */
   private lastVariant = new Map<string, Btn>();
   pickColor!: (initial: number) => Promise<number | null>;
@@ -194,7 +194,9 @@ export class Ribbon {
   }
 
   refresh(): void {
-    for (const r of this.refreshers) r();
+    if (!this.refreshers.length) return;
+    const selection = this.selectedEntities();
+    for (const r of this.refreshers) r(selection);
   }
 
   /**
@@ -293,7 +295,12 @@ export class Ribbon {
   // Layer combo
 
   private selectedEntities(): Entity[] {
-    return [...this.ed.selection].map((id) => this.ed.doc.get(id)).filter((e): e is Entity => !!e);
+    const entities: Entity[] = [];
+    for (const id of this.ed.selection) {
+      const e = this.ed.doc.get(id);
+      if (e) entities.push(e);
+    }
+    return entities;
   }
 
   private layerCombo(): HTMLElement {
@@ -308,13 +315,9 @@ export class Ribbon {
       return btn;
     };
     row.append(mk('layerCurrent', 'LAYMCUR', 'Make Object\'s Layer Current'), mk('layerMatch', 'MATCHPROP', 'Match Layer'), mk('purge', 'PURGE', 'Purge unused layers'));
-    const render = () => {
-      const sel = this.selectedEntities();
+    const render = (sel: Entity[]) => {
       let name = ed.doc.currentLayer;
-      if (sel.length) {
-        const names = new Set(sel.map((e) => e.layer));
-        name = names.size === 1 ? [...names][0] : '';
-      }
+      if (sel.length) name = sel.every(e => e.layer === sel[0].layer) ? sel[0].layer : '';
       const l = ed.doc.layers.get(name);
       combo.innerHTML = l ? layerRowHtml(l) : `<span class="layer-name dim">${sel.length ? '*VARIES*' : name}</span>`;
       combo.append(h('span', { class: 'combo-caret', html: '&#9662;' }));
@@ -358,17 +361,15 @@ export class Ribbon {
     const box = h('div', { class: 'rcombos' });
     const color = h('div', { class: 'combo prop-combo' });
     const ltype = h('div', { class: 'combo prop-combo' });
-    const renderColor = () => {
-      const sel = this.selectedEntities();
+    const renderColor = (sel: Entity[]) => {
       let c: number | null = ed.doc.currentColor;
-      if (sel.length) { const s = new Set(sel.map((e) => e.color)); c = s.size === 1 ? [...s][0] : null; }
+      if (sel.length) c = sel.every(e => e.color === sel[0].color) ? sel[0].color : null;
       color.innerHTML = c === null ? '<span class="dim">*VARIES*</span>' : colorItemHtml(c, ed);
       color.append(h('span', { class: 'combo-caret', html: '&#9662;' }));
     };
-    const renderLt = () => {
-      const sel = this.selectedEntities();
+    const renderLt = (sel: Entity[]) => {
       let t: string | null = ed.doc.currentLtype;
-      if (sel.length) { const s = new Set(sel.map((e) => e.ltype)); t = s.size === 1 ? [...s][0] : null; }
+      if (sel.length) t = sel.every(e => e.ltype === sel[0].ltype) ? sel[0].ltype : null;
       ltype.innerHTML = t === null ? '<span class="dim">*VARIES*</span>' : ltypeItemHtml(t);
       ltype.append(h('span', { class: 'combo-caret', html: '&#9662;' }));
     };
